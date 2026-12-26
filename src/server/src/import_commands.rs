@@ -2,7 +2,7 @@
 //! followed), then 03's `FolderImport` plans the run, creates the folders and writes one file at a time. Progress
 //! goes to stderr every `cli_progress_interval`; a SIGINT stops after the file under way.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -27,6 +27,7 @@ use crate::commands::ImportArgs;
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::handler::Call;
+use crate::import_source::{open_file, printable};
 use crate::key_commands::refusal as key_refusal;
 use crate::operator_log;
 use crate::outcome::{Class, Outcome};
@@ -237,8 +238,8 @@ fn summary(call: &Call<'_>, totals: &Totals, total: usize, bytes: &AtomicU64, to
             call,
             &format!(
                 "skipped: {} ({})\n",
-                skip.path.join("/"),
-                reason_text(&skip.reason)
+                printable(&skip.path.join("/")),
+                printable(&reason_text(&skip.reason))
             ),
         );
     }
@@ -251,19 +252,16 @@ async fn write_one(
     file: &ReadyFile,
     progress: &(dyn Fn(u64) + Send + Sync),
 ) -> Result<FileOutcome, ImportError> {
-    let at: PathBuf = file
-        .path
-        .iter()
-        .fold(root.to_path_buf(), |path, name| path.join(name));
-    match tokio::fs::File::open(&at).await {
+    let (root, path) = (root.to_path_buf(), file.path.clone());
+    let opened = tokio::task::spawn_blocking(move || open_file(&root, &path))
+        .await
+        .map_err(|error| ImportError::Unexpected(Box::new(error)))?;
+    match opened {
         Ok(opened) => {
-            import
-                .import_file(account, file, file_stream(opened), progress)
-                .await
+            let body = file_stream(tokio::fs::File::from_std(opened));
+            import.import_file(account, file, body, progress).await
         }
-        Err(error) => Ok(FileOutcome::Skipped(SkipReason::Unreadable(
-            error.to_string(),
-        ))),
+        Err(reason) => Ok(FileOutcome::Skipped(reason)),
     }
 }
 

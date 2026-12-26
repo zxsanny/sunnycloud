@@ -24,6 +24,7 @@ mod handler;
 mod healthcheck;
 mod identity_commands;
 mod import_commands;
+mod import_source;
 pub mod janitor;
 mod key_commands;
 mod log;

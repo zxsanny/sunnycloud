@@ -3,9 +3,9 @@
 **Component**: 03_transfer
 **Producer task**: AZ-4718 (`_docs/02_tasks/done/AZ-4718_admin_folder_import.md`)
 **Consumer tasks**: AZ-4718 (12 operator CLI `admin import`); the queued Google Drive import (`_docs/02_tasks/backlog/google-drive-import.md`) reuses `plan` and `import_file` with its own source walk
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: active
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-26
 
 ## Purpose
 
@@ -31,8 +31,8 @@ beside it), or `Skipped(reason)`.
 | # | Rule |
 |---|---|
 | 1 | **Already there**: a source file whose name meets a live file of the same size and the same modification time to the second is not written (sources and the tree keep different precision). A different size or time becomes a new revision of that file, with the file's current revision as base. |
-| 2 | **Skips, the run goes on**: a link (never followed), an entry the walk could not read, a name the tree refuses, a second name equal to an earlier one for the tree (the first wins), a file where a folder goes or the reverse, anything in a vault (only the person's devices can encrypt it), anything under a skipped folder, and a file that changed or failed while it was read (the session is aborted; a later run tries again). |
-| 3 | **Space**: the bytes of the files to write must fit in `effective_limit − used`; reservations are ignored, so the reservation of an interrupted run's own session does not block its re-run. |
+| 2 | **Skips, the run goes on**: a link (never followed, also when it takes the place of a file or folder after the walk: the caller opens each file level by level without following links), an entry the walk could not read, a name the tree refuses, a second name equal to an earlier one for the tree (the first wins), a file where a folder goes or the reverse, anything in a vault (only the person's devices can encrypt it), anything under a skipped folder, and a file that changed or failed while it was read (the session is aborted; a later run tries again). |
+| 3 | **Space**: the bytes of the files to write must fit in `effective_limit − used − reserved`: what running uploads hold is not free (AZ-4733). Close to the limit, the reservation of an interrupted run's own session counts against its re-run until that session expires or is aborted. |
 | 4 | **Receipts**: a `NothingToSend` answer to a file the plan writes is the commit receipt of an earlier run under the same key (the person deleted the file since); the file is written again under a fresh key. |
 | 5 | **A resumed session whose blocks no longer match** (the source was rewritten with the same size and time) is aborted and the file skipped as changed, not the run stopped. |
 | 6 | **One file at a time**: the upload session cap is shared with the person's devices. |
@@ -43,3 +43,4 @@ beside it), or `Skipped(reason)`.
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-12-19 | Initial contract | AZ-4718 |
+| 1.1.0 | 2026-12-26 | Rule 2: a link put in place after the walk is not followed. Rule 3 follows the code since AZ-4733: reservations are not free space | AZ-4718 |

@@ -7769,6 +7769,7 @@ dependencies = [
  "mobile_vault",
  "packbin",
  "rcgen",
+ "rustix 1.1.6",
  "rustls",
  "sc_audit",
  "sc_clock",

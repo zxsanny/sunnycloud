@@ -12,7 +12,7 @@ sub_step:
   detail: ""
 retry_count: 0
 tracker: jira
-loop: 43
+loop: 44
 waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20, N23, N28, N30
 branch: dev
 plan_step_index: 0
@@ -65,7 +65,7 @@ role: launcher
   - session: uds:/run/user/1000/cc-socks/4015517.sock
   - tasks: AZ-4554 Live data server state on the admin page over the realtime channel (5 pts)
   - expected done: 2026-12-19T21:00Z
-  - status: merged (2026-12-19, 4b5c7ac6, pushed by the worktree session at the operator's request; smoke, feature-assess, security audit and coverage not run)
+  - status: merged (2026-12-19, 4b5c7ac6, pushed by the worktree session at the operator's request; smoke, feature-assess and security audit ran in loop 44)
 - sunnycloud-loop-8-replace-published-mvp-secrets
   - path: /develop/zxsanny/sunnycloud-loop-8-replace-published-mvp-secrets
   - branch: loop/8-replace-published-mvp-secrets
@@ -79,7 +79,7 @@ role: launcher
   - session: uds:/run/user/1000/cc-socks/4083122.sock
   - tasks: admin-folder-import The server owner imports a folder on the server into a person's files (3 pts)
   - expected done: 2026-12-20T00:00Z
-  - status: merged (2026-12-19, 419037d9; merge gate green: 4620 tests, 8 sync-feed failures from the dev DB connection limit passed on re-run with -j 2; coverage 86.50% overall, start.rs 90.40%; real import on the local stack not run, leftover 2026-12-19_folder-import-not-run-checks.md)
+  - status: merged (2026-12-19, 419037d9; merge gate green: 4620 tests, 8 sync-feed failures from the dev DB connection limit passed on re-run with -j 2; coverage 86.50% overall, start.rs 90.40%; the checks left over ran in loop 44)
 - sunnycloud-loop-15-quota-limit-slider
   - path: /develop/zxsanny/sunnycloud-loop-15-quota-limit-slider
   - branch: loop/15-quota-limit-slider
