@@ -3,7 +3,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use contracts::{
@@ -19,6 +19,8 @@ use uuid::Uuid;
 use crate::support::{DAY, Machine, Site, data};
 
 const MIB: u64 = 1 << 20;
+/// Far more than the program needs, on a busy machine too.
+const DONE_WITHIN: Duration = Duration::from_secs(60);
 
 struct DirectLink {
     site: Arc<Site>,
@@ -29,6 +31,8 @@ struct DirectLink {
     opened: std::sync::Mutex<Vec<u64>>,
     /// Every file offered back, once each.
     offered: std::sync::Mutex<Vec<Uuid>>,
+    /// How many times in a row the main server had nothing to do for the program.
+    idle: AtomicUsize,
 }
 
 impl DirectLink {
@@ -53,7 +57,20 @@ fn answer(error: LentCopyError) -> LinkError {
 impl LenderLink for DirectLink {
     async fn work(&self, space: LentSpace) -> Result<LentWork, LinkError> {
         let machine = self.machine().await?;
-        self.site.copies.work(machine, space).await.map_err(answer)
+        let work = self
+            .site
+            .copies
+            .work(machine, space)
+            .await
+            .map_err(answer)?;
+        let nothing = matches!(&work, LentWork::Some { erase, fetch, questions, offer }
+            if erase.is_empty() && fetch.is_empty() && questions.is_empty() && offer.is_empty());
+        if nothing {
+            self.idle.fetch_add(1, Ordering::SeqCst);
+        } else {
+            self.idle.store(0, Ordering::SeqCst);
+        }
+        Ok(work)
     }
 
     async fn open(&self, blob_id: Uuid, range: ByteRange) -> Result<ByteStream, LinkError> {
@@ -154,6 +171,7 @@ impl Computer {
             refuse: AtomicBool::new(false),
             opened: std::sync::Mutex::default(),
             offered: std::sync::Mutex::default(),
+            idle: AtomicUsize::new(0),
         });
         Computer {
             site,
@@ -169,15 +187,37 @@ impl Computer {
         }
     }
 
-    /// Starts the program over its folder, as after a restart, and lets it run for a while.
+    /// Starts the program over its folder, as after a restart, and lets it run until all its work is done.
     async fn run(&self) -> Ended {
-        self.run_for(Duration::from_millis(600)).await
+        self.run_until_opened(0).await
     }
 
-    async fn run_for(&self, time: Duration) -> Ended {
+    /// Like `run`, and at least so many bodies were asked for since the start of the test.
+    async fn run_until_opened(&self, bodies: usize) -> Ended {
+        self.link.idle.store(0, Ordering::SeqCst);
+        let done = async {
+            // The second time in a row: what the program does after the first is over too.
+            while self.link.idle.load(Ordering::SeqCst) < 2
+                || self.link.opened.lock().expect("a lock").len() < bodies
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(DONE_WITHIN, self.start(done))
+            .await
+            .expect("the program ends its work")
+    }
+
+    /// For what must not happen: there is no end of work to wait for.
+    async fn run_for_a_while(&self) -> Ended {
+        self.start(tokio::time::sleep(Duration::from_millis(600)))
+            .await
+    }
+
+    async fn start(&self, stop: impl Future<Output = ()>) -> Ended {
         let store = LentStore::open(self.folder.path()).expect("the folder opens");
         Lender::new(self.link.clone(), Arc::new(store), self.settings)
-            .run(tokio::time::sleep(time))
+            .run(stop)
             .await
     }
 
@@ -247,7 +287,7 @@ async fn a_cut_transfer_goes_on_where_it_stopped() {
     computer.link.cut.store(true, Ordering::SeqCst);
 
     // Act
-    computer.run_for(Duration::from_secs(2)).await;
+    computer.run().await;
 
     // Assert
     let opened = computer.link.opened.lock().expect("a lock").clone();
@@ -275,7 +315,7 @@ async fn a_damaged_copy_is_noticed_and_fetched_again() {
     std::fs::write(&path, damaged).expect("written");
 
     // Act
-    computer.run_for(Duration::from_millis(2500)).await;
+    computer.run_until_opened(2).await;
 
     // Assert
     assert_eq!(std::fs::read(&path).expect("the copy"), whole);
@@ -293,11 +333,11 @@ async fn nothing_is_fetched_past_the_limit_or_into_the_owners_free_space() {
 
     // Act
     computer.settings.limit = 100_000;
-    computer.run().await;
+    computer.run_for_a_while().await;
     let over_the_limit = computer.files().len();
     computer.settings.limit = 1 << 30;
     computer.settings.free_floor = u64::MAX;
-    computer.run().await;
+    computer.run_for_a_while().await;
     let into_the_floor = computer.files().len();
 
     // Assert
@@ -318,7 +358,7 @@ async fn a_refusal_erases_nothing_and_a_removal_erases_everything() {
 
     // Act
     computer.link.refuse.store(true, Ordering::SeqCst);
-    let refused = computer.run().await;
+    let refused = computer.run_for_a_while().await;
     let kept = computer.files().len();
     computer.link.refuse.store(false, Ordering::SeqCst);
     site.lending
@@ -349,7 +389,7 @@ async fn a_file_the_main_server_lost_comes_back_in_pieces_and_a_damaged_copy_is_
     let large = site.env.committed(&data(1, 9 * MIB as usize)).await;
     let rotten = site.env.committed(&data(2, 150_000)).await;
     site.step().await;
-    computer.run_for(Duration::from_secs(2)).await;
+    computer.run().await;
     site.step().await;
     let proven = site.proven(&computer.machine).await;
     let whole = std::fs::read(site.main_file(large)).expect("stored file");
@@ -362,7 +402,7 @@ async fn a_file_the_main_server_lost_comes_back_in_pieces_and_a_damaged_copy_is_
     std::fs::write(&copy, bytes).expect("written");
 
     // Act
-    computer.run_for(Duration::from_secs(3)).await;
+    computer.run().await;
 
     // Assert
     assert_eq!(proven, 2);
