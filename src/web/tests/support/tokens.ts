@@ -41,7 +41,8 @@ function rgbHex(r: string, g: string, b: string, a: string | undefined): string 
 
 /**
  * One spelling for a value as the source writes it and as the minifier writes it: long lower-case hex,
- * `rgb()` as hex with alpha, no spaces next to commas and brackets, leading zeros of decimals kept.
+ * `rgb()` as hex with alpha, no spaces next to commas and brackets, leading zeros of decimals kept. The pair of
+ * variables the build writes for older browsers is spelled `light-dark()` again.
  */
 export function normalizeValue(value: string): string {
   return value
@@ -54,7 +55,11 @@ export function normalizeValue(value: string): string {
     .replace(/(^|[^\d])\.(\d)/g, '$10.$2')
     .replace(/\s*([,()])\s*/g, '$1')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .replace(
+      /^var\(--lightningcss-light,(.*?)\) ?var\(--lightningcss-dark,(.*)\)$/,
+      'light-dark($1,$2)',
+    );
 }
 
 /**

@@ -68,6 +68,53 @@ async fn two_trees_become_one_and_only_what_the_server_does_not_have_is_sent() {
     a.assert_no_echo().await;
 }
 
+#[tokio::test]
+async fn many_folders_are_listed_eight_at_a_time_and_made_with_what_is_in_them() {
+    // Arrange
+    let mut a = device();
+    let mut expected = BTreeMap::new();
+    for i in 0..20 {
+        let folder = a.fx.server.add_folder(ROOT, &format!("folder {i}"));
+        let sub = a.fx.server.add_folder(folder, "sub");
+        let data = format!("content {i}").into_bytes();
+        a.fx.server.add_file(sub, "file", &data);
+        expected.insert(format!("folder {i}/sub/file"), data);
+    }
+    a.owes(MergeKind::KeepAll);
+    a.fx.server.listings();
+
+    // Act
+    a.merge().await;
+    let compared = a.fx.server.listings();
+    let waiting = a.pull().await;
+    let made = a.fx.server.listings();
+
+    // Assert: the root has ten pages.
+    assert_eq!(compared, (8, 10 + 20 + 20));
+    assert_eq!(made, (8, 20 + 20), "no folder is asked for twice");
+    assert_eq!(waiting, 0);
+    assert_eq!(a.contents(), expected);
+}
+
+#[tokio::test]
+async fn a_folder_that_is_gone_when_it_is_listed_ahead_does_not_hold_the_others() {
+    // Arrange
+    let mut a = device();
+    let folders: Vec<_> = (0..4)
+        .map(|i| a.fx.server.add_folder(ROOT, &format!("folder {i}")))
+        .collect();
+    a.owes(MergeKind::KeepAll);
+    a.merge().await;
+    a.fx.server.remove(folders[2]);
+
+    // Act
+    a.pull().await;
+
+    // Assert
+    let made = |i: usize| a.paths().contains(&format!("folder {i}"));
+    assert_eq!([0, 1, 2, 3].map(made), [true, true, false, true]);
+}
+
 /// AC-3.
 #[tokio::test]
 async fn a_merge_that_is_stopped_goes_on_where_it_was() {

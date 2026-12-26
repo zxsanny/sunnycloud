@@ -7,6 +7,9 @@ use uuid::Uuid;
 use crate::local_index::{Entry, KeptRow};
 use crate::pair_worker::PairServer;
 
+/// Folders the server is asked about together: a tree of many small folders would else cost a round trip each.
+pub(crate) const LISTINGS_AT_ONCE: usize = 8;
+
 /// Everything right below `folder`, all pages.
 pub(crate) async fn list_folder<S: PairServer>(
     server: &S,

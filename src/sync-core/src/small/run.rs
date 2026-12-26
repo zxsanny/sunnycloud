@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::member::{Member, blocking, joined, stage_member};
 use super::plan::chunk_len;
+use super::replay::find_committed;
 use super::wire::batch_commit;
 use super::{
     BatchOutcome, BatchReport, BatchRunError, BatchSink, SMALL_FILE_MAX, SkippedFile, SmallFile,
@@ -78,7 +79,12 @@ impl Runner {
     pub(crate) async fn resume(&self) -> Result<(), BatchRunError> {
         for BatchRecord { commit_id, entries } in self.store(|store| store.load_batches()).await? {
             self.path.check()?;
-            self.commit(BatchCommit { commit_id, entries }).await?;
+            let commit = BatchCommit { commit_id, entries };
+            let mut outcome = self.send(&commit).await?;
+            if let BatchOutcome::Committed(result) = &mut outcome {
+                find_committed(&self.path, &commit.entries, &mut result.entries).await?;
+            }
+            self.hand_over(commit, outcome).await?;
         }
         Ok(())
     }
@@ -174,20 +180,29 @@ impl Runner {
     }
 
     async fn commit(&self, commit: BatchCommit) -> Result<(), BatchRunError> {
-        let commit_id = commit.commit_id;
-        let outcome = match batch_commit(&self.path, &commit).await {
+        let outcome = self.send(&commit).await?;
+        self.hand_over(commit, outcome).await
+    }
+
+    async fn send(&self, commit: &BatchCommit) -> Result<BatchOutcome, SyncError> {
+        match batch_commit(&self.path, commit).await {
             Ok(result) if result.entries.len() == commit.entries.len() => {
-                BatchOutcome::Committed(result)
+                Ok(BatchOutcome::Committed(result))
             }
-            Ok(_) => {
-                return Err(SyncError::ProtocolViolation {
-                    detail: "batch result does not match its request",
-                }
-                .into());
-            }
-            Err(SyncError::CommitIdReused) => BatchOutcome::IdReused,
-            Err(error) => return Err(error.into()),
-        };
+            Ok(_) => Err(SyncError::ProtocolViolation {
+                detail: "batch result does not match its request",
+            }),
+            Err(SyncError::CommitIdReused) => Ok(BatchOutcome::IdReused),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn hand_over(
+        &self,
+        commit: BatchCommit,
+        outcome: BatchOutcome,
+    ) -> Result<(), BatchRunError> {
+        let commit_id = commit.commit_id;
         let report = BatchReport {
             commit_id,
             entries: commit.entries,

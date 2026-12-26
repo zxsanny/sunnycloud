@@ -3,12 +3,13 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
+use futures_util::future::{join as both, join_all};
 use sync_core::SyncError;
-use sync_core_proto::{ChangeItem, NodeKind};
+use sync_core_proto::{ChangeItem, ListingItem, NodeKind};
 use uuid::Uuid;
 
 use super::downloads::Download;
-use super::listing::{gone_row, list_folder, live_row};
+use super::listing::{LISTINGS_AT_ONCE, gone_row, list_folder, live_row};
 use super::names::{LocalName, Name, escaped_from, note_escaped};
 use super::pass::{Open, Pass, Why, aside, join};
 use crate::local_index::{Entry, EntryState, KeptRow};
@@ -32,6 +33,11 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             let mut order: Vec<(u64, Uuid)> =
                 self.open.values().map(|o| key(&o.row.item)).collect();
             order.sort_unstable();
+            let is_folder = |node: &Uuid| {
+                let row = self.open.get(node);
+                row.is_some_and(|o| o.row.item.kind == NodeKind::Folder)
+            };
+            self.folders_ahead = order.iter().map(|o| o.1).filter(is_folder).collect();
             let mut moved = false;
             for (_, node) in order {
                 // A listing may have replaced it since.
@@ -54,6 +60,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 moved = true;
             }
             if !moved {
+                self.listed.clear();
                 return Ok(());
             }
         }
@@ -280,18 +287,53 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
 
     /// The live content of a folder as rows. It is read later than the feed, so it is newer than any kept row.
     /// `None` when the server does not have the folder any more.
-    async fn list(&self, folder: &KeptRow) -> Result<Option<Vec<KeptRow>>, Stop> {
+    async fn list(&mut self, folder: &KeptRow) -> Result<Option<Vec<KeptRow>>, Stop> {
         let parent = folder.item.node_id;
-        let items = match list_folder(self.setup.server.as_ref(), parent).await {
-            Ok(items) => items,
-            Err(SyncError::NotFound) => return Ok(None),
-            Err(error) => return Err(error.into()),
+        let items = match self.listed.remove(&parent) {
+            Some(items) => items,
+            None => match self.list_with_next(parent).await? {
+                Ok(items) => items,
+                Err(SyncError::NotFound) => return Ok(None),
+                Err(error) => return Err(error.into()),
+            },
         };
         let rows = items.into_iter().map(|item| KeptRow {
             relist: folder.relist && item.kind == NodeKind::Folder,
             item: live_row(item, parent, folder.item.seq),
         });
         Ok(Some(rows.collect()))
+    }
+
+    /// Lists `folder` and, at the same time, the folders that are made right after it.
+    async fn list_with_next(
+        &mut self,
+        folder: Uuid,
+    ) -> Result<Result<Vec<ListingItem>, SyncError>, Stop> {
+        while self.folders_ahead.pop_front().is_some_and(|n| n != folder) {}
+        let mut next = Vec::new();
+        while next.len() + 1 < LISTINGS_AT_ONCE
+            && let Some(node) = self.folders_ahead.front().copied()
+        {
+            // One without a place yet may not belong to the pair, and one that is here is not listed at all.
+            let Some(Open { row, .. }) = self.open.get(&node) else {
+                break;
+            };
+            if self.folders_of(&row.item)?.is_empty() || !self.entries_of(node)?.is_empty() {
+                break;
+            }
+            self.folders_ahead.pop_front();
+            next.push(node);
+        }
+        let server = self.setup.server.as_ref();
+        let others = next.iter().map(|node| list_folder(server, *node));
+        let (listed, others) = both(list_folder(server, folder), join_all(others)).await;
+        for (node, items) in next.into_iter().zip(others) {
+            // One that failed is asked for again when it is its turn.
+            if let Ok(items) = items {
+                self.listed.insert(node, items);
+            }
+        }
+        Ok(listed)
     }
 
     /// What is right below the folder at `path` here and was deleted with it on the server: the feed says so only

@@ -88,6 +88,17 @@ pub fn janitor_cycles(ops: SocketAddr, task: &str) -> u64 {
         .sum()
 }
 
+/// Requests with a valid `X-Sunnycloud-Client` that reached the application, from the ops listener's `/metrics`.
+pub fn client_requests(ops: SocketAddr) -> u64 {
+    let scrape = send(ops, "GET", "/metrics", &[], b"");
+    String::from_utf8_lossy(&scrape.body)
+        .lines()
+        .filter(|line| line.starts_with("sunnycloud_sync_client_versions_total{"))
+        .filter_map(|line| line.rsplit(' ').next()?.parse::<f64>().ok())
+        .map(|count| count as u64)
+        .sum()
+}
+
 fn exchange(
     addr: SocketAddr,
     method: &str,

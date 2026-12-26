@@ -1,11 +1,15 @@
 //! One database per test, a clone of the migrated `sc_testdb` template. The component side connects as
 //! `sunnycloud`, fixtures and probes as `sunnycloud_migrator`.
 
+use std::time::Duration;
+
 use sc_db::Db;
 pub use sc_testdb::{API, MIGRATOR, START, TestDb};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+/// For a leak only: the pool closes as soon as its last connection is back.
+const CLOSE_WITHIN: Duration = Duration::from_secs(10);
 const BLOCK: i64 = 2 * 1024 * 1024;
 
 pub struct Fixture {
@@ -27,8 +31,13 @@ impl Fixture {
     /// Drops the pool and the database; a connection still open afterwards is a leak of the test.
     pub async fn finish(self) {
         let Fixture { db, api } = self;
+        // A connection on its way back to the pool is waited for; one that never comes back is a leak.
+        let closed = tokio::time::timeout(CLOSE_WITHIN, api.close())
+            .await
+            .is_ok();
         drop(api);
-        assert_eq!(db.finish().await, 0, "connections left open");
+        let left = db.finish().await;
+        assert!(closed && left == 0, "{left} connections left open");
     }
 }
 

@@ -33,6 +33,7 @@ test-update-trust = []
 [dependencies]
 sync-core = { path = "../../sync-core" }
 sync-core-proto = { path = "../../sync-core-proto" }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 sc_names = { path = "../../shared/names" }
 sc_clock = { path = "../../shared/clock" }
 sc_config = { path = "../../shared/config" }

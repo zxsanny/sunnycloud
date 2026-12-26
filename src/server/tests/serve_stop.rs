@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use sc_ids::{BLOCK_SIZE, hash_block};
 use serde_json::json;
 use serve_support::account::Account;
-use serve_support::http::{Response, call};
+use serve_support::http::{Response, call, client_requests};
 use serve_support::{Exited, STOP_STEPS, Stack, positions};
 use uuid::Uuid;
 
@@ -108,7 +108,8 @@ fn hold_long_polls(
                 format!("/api/v1/changes?cursor={cursor}&wait=25"),
             );
             thread::spawn(move || {
-                let answer = call(public, "GET", &path, &token, &[], &[]);
+                let client = [("X-Sunnycloud-Client", "desktop/1.0.0".to_owned())];
+                let answer = call(public, "GET", &path, &token, &client, &[]);
                 (answer, Instant::now())
             })
         })
@@ -134,7 +135,12 @@ async fn sigterm_runs_the_shutdown_in_order_and_a_restart_resumes_only_the_unack
         })
         .collect();
     let polls = hold_long_polls(public, &account);
-    thread::sleep(Duration::from_millis(500));
+    // One the server has not read yet would be cut off without an answer.
+    let sent = Instant::now();
+    while client_requests(stack.ports.ops) < LONG_POLLS as u64 {
+        assert!(sent.elapsed() < WITHIN, "the long-polls did not arrive");
+        thread::sleep(Duration::from_millis(20));
+    }
 
     // Act
     let signalled = server.signal("TERM");

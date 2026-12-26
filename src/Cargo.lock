@@ -7532,6 +7532,7 @@ dependencies = [
  "bytes",
  "dispatch2",
  "ed25519-dalek",
+ "futures-util",
  "ignore",
  "ipc_schema",
  "keyring",

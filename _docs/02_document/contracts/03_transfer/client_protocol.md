@@ -80,7 +80,7 @@ Other codes a transfer route answers, from the shared table and not from `Transf
 
 - Before the first send, persist the batch `commit_id` together with its `staged_key`s and entries. Reuse all of it unchanged on every retry: the request hash is then identical and the stored receipt answers with the first result (also after a lost response). A different request under the same id is `commit_id_reused`.
 - The 200 answer carries one result per entry. Entries that failed are re-sent in a new batch with a new `commit_id`, after the cause is fixed (stage again on `upload_session_gone`, choose a live folder on `parent_deleted` or `parent_not_found`).
-- A receipt lives `commit_receipt_ttl` (48 h); after it the same `commit_id` is a new batch, so a client does not retry a batch older than that: it lists the folder instead.
+- A receipt lives `commit_receipt_ttl` (48 h); after it the same `commit_id` is a new batch, so its files that were committed answer `upload_session_gone`, as files never committed do. `resume_batches` of `sync-core` therefore lists the folder of each such entry: a file of the same name and content is the committed one, and only the others are staged again.
 - At most `batch_max_entries` entries per batch; a staged file is committed within `upload_session_ttl` of its staging.
 
 ### 2.5 Downloads

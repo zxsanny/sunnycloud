@@ -96,10 +96,39 @@ describe('the production bundle under the CSP (script-src and style-src self)', 
     expect(drift).toEqual([]);
   });
 
+  it('has no light-dark(), which browsers older than Chrome 123 and Safari 17.5 do not know', () => {
+    // Act
+    const sheets = readdirSync(join(out, 'assets')).filter((name) => name.endsWith('.css'));
+    const unknown = sheets.filter((name) =>
+      readFileSync(join(out, 'assets', name), 'utf8').includes('light-dark('),
+    );
+
+    // Assert
+    expect(sheets.length).toBeGreaterThan(0);
+    expect(unknown).toEqual([]);
+  });
+
+  it('reports a dark value changed in the build only (AC-1, seeded)', () => {
+    // Arrange
+    const css = builtCss(out);
+    const edited = css.replace(
+      /(--link:var\(--lightningcss-light,var\(--b-700\)\) ?var\(--lightningcss-dark,)var\(--b-300\)/,
+      '$1var(--b-400)',
+    );
+
+    // Act
+    const drift = builtTokenDrift(edited, designTokens);
+
+    // Assert
+    expect(edited).not.toBe(css);
+    expect(drift).toHaveLength(1);
+    expect(drift[0]).toContain('--link differs');
+  });
+
   it('reports a token value changed in the build only (AC-1, seeded)', () => {
     // Arrange
     const css = builtCss(out);
-    const edited = css.replace(/--action:light-dark\([^;}]*\)\)/, '--action:#ff0000');
+    const edited = css.replace(/--action:[^;}]+/, '--action:#ff0000');
 
     // Act
     const drift = builtTokenDrift(edited, designTokens);

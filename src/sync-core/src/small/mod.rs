@@ -3,6 +3,7 @@
 
 mod member;
 mod plan;
+mod replay;
 mod run;
 mod wire;
 

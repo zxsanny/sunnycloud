@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::sync::Arc;
 
-use sync_core_proto::{ChangeState, FileHash};
+use sync_core_proto::{ChangeState, FileHash, ListingItem};
 use uuid::Uuid;
 
 use super::start::settle_writes;
@@ -46,6 +46,10 @@ pub(super) struct Pass<F: PlatformFs, S> {
     /// Read after the rows, so a row of such a file never meets a set without it.
     pub on_the_way: HashSet<FileHash>,
     pub poll_again: bool,
+    /// The folder rows still to come in this round over the open rows.
+    pub folders_ahead: VecDeque<Uuid>,
+    /// What the server has in folders that are made next, asked for together with an earlier one.
+    pub listed: BTreeMap<Uuid, Vec<ListingItem>>,
     /// The last row of the feed this run knows. Newer ones may arrive while it is going.
     pub read_to: u64,
 }
@@ -85,6 +89,8 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             downloads: BTreeMap::new(),
             on_the_way: HashSet::new(),
             poll_again: false,
+            folders_ahead: VecDeque::new(),
+            listed: BTreeMap::new(),
             read_to: 0,
         };
         for row in pass.setup.index.kept_rows(pair_id)? {

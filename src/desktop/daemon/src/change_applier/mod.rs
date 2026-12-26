@@ -27,7 +27,7 @@ use crate::local_index::LocalIndexStore;
 use crate::locked::locked;
 use crate::pair_worker::{PairLink, PairServer, Run, Stop};
 use crate::platform_fs::PlatformFs;
-pub(crate) use listing::{gone_row, list_folder, live_row};
+pub(crate) use listing::{LISTINGS_AT_ONCE, gone_row, list_folder, live_row};
 pub(crate) use names::escaped_from;
 use pass::Pass;
 pub(crate) use pass::{join, matches};

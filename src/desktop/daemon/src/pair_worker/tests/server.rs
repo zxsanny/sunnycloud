@@ -34,6 +34,8 @@ pub(super) struct State {
     pub(super) revisions: HashSet<Uuid>,
     /// So many pages of listings are answered before the connection breaks.
     pub(super) pages_left: Option<u32>,
+    /// Listings asked for and not answered yet, the most there were at once, and all of them.
+    pub(super) listings: [usize; 3],
     pub(super) hashes_left: Option<u32>,
     pub(super) calls: Vec<String>,
     /// The `client_mtime` of every committed file.
@@ -73,6 +75,12 @@ impl FakeServer {
     /// The state-changing calls so far, and forgets them.
     pub fn calls(&self) -> Vec<String> {
         std::mem::take(&mut self.state().calls)
+    }
+
+    /// The most listings that were asked for at once, and how many there were; starts again.
+    pub fn listings(&self) -> (usize, usize) {
+        let [_, most, all] = std::mem::take(&mut self.state().listings);
+        (most, all)
     }
 
     pub fn node(&self, id: Uuid) -> Option<Node> {
@@ -207,6 +215,15 @@ impl PairServer for FakeServer {
         node: Uuid,
         after: Option<PageToken>,
     ) -> Result<ListingPage, SyncError> {
+        {
+            let mut state = self.state();
+            let [open, most, all] = &mut state.listings;
+            (*open, *all) = (*open + 1, *all + 1);
+            *most = (*most).max(*open);
+        }
+        // Whoever asks for more at once does it now.
+        tokio::task::yield_now().await;
+        self.state().listings[0] -= 1;
         let mut state = self.call()?;
         match &mut state.pages_left {
             Some(0) => return Err(SyncError::Transport(TransportKind::Connect)),

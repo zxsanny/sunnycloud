@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use futures_util::future::try_join_all;
 use sync_core_proto::{ListingItem, NodeKind};
 use uuid::Uuid;
 
-use crate::change_applier::{join, list_folder};
+use crate::change_applier::{LISTINGS_AT_ONCE, join, list_folder};
 use crate::local_changes::Rules;
 use crate::pair_worker::{PairServer, Stop};
 
@@ -32,19 +33,26 @@ impl Tree {
         };
         let mut listed = HashSet::from([root]);
         let mut folders = VecDeque::from([(root, String::new())]);
-        while let Some((parent, path)) = folders.pop_front() {
-            for item in list_folder(server, parent).await? {
-                let path = join(&path, &item.name);
-                let is_folder = item.kind == NodeKind::Folder;
-                // Moved by another device while this runs: the feed brings where it is now.
-                if rules.excludes(&path, is_folder) || !listed.insert(item.node_id) {
-                    continue;
+        while !folders.is_empty() {
+            let next: Vec<_> = folders
+                .drain(..folders.len().min(LISTINGS_AT_ONCE))
+                .collect();
+            let contents =
+                try_join_all(next.iter().map(|(folder, _)| list_folder(server, *folder))).await?;
+            for ((parent, path), items) in next.into_iter().zip(contents) {
+                for item in items {
+                    let path = join(&path, &item.name);
+                    let is_folder = item.kind == NodeKind::Folder;
+                    // Moved by another device while this runs: the feed brings where it is now.
+                    if rules.excludes(&path, is_folder) || !listed.insert(item.node_id) {
+                        continue;
+                    }
+                    if is_folder {
+                        folders.push_back((item.node_id, path));
+                    }
+                    tree.by_node.insert(item.node_id, tree.items.len());
+                    tree.items.push(Listed { parent, item });
                 }
-                if is_folder {
-                    folders.push_back((item.node_id, path));
-                }
-                tree.by_node.insert(item.node_id, tree.items.len());
-                tree.items.push(Listed { parent, item });
             }
         }
         Ok(tree)

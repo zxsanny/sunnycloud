@@ -58,6 +58,9 @@ export default defineConfig({
   },
   build: {
     target: 'esnext',
+    // The oldest browsers Tailwind CSS 4 runs in: Vite's CSS step then writes light-dark(), which they do not know, as
+    // plain variables.
+    cssTarget: ['chrome111', 'safari16.4', 'firefox128'],
     // Fonts must stay separate files: a data: URL would break the CSP.
     assetsInlineLimit: 0,
   },
