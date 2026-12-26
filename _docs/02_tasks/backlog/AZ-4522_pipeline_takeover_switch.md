@@ -1,7 +1,7 @@
 ---
 order: 900
 status: blocked
-blocked_on: D62, D63, D64 (OP-7, OP-8, OP-10, asked 2026-12-20)
+blocked_on: owner (2026-12-26: "Not now"; D62, D63 and D64 are decided, A each; starts when the owner says to build the takeover)
 origin: operator
 depends_on: [AZ-4519, AZ-4521]
 ---
@@ -19,6 +19,8 @@ depends_on: [AZ-4519, AZ-4521]
 **Owns**: check S1-5; decision D6 (zxstation is able to take over).
 
 ## Before it starts
+
+Decided 2026-12-26 (option A each, cards in "Decisions asked 2026-12-20"): OP-7 the public name is the witness (D62); OP-8 the owner changes one Cloudflare field (D63); OP-10 files not copied are marked unavailable, keep their records and refill by themselves (D64; the desktop re-upload rule needs a task of its own, 2-3 points). The build is on hold until the owner asks for it.
 
 ADR-019 deferred three open points that block this task; they are asked before it starts:
 - OP-7: how a returned main server is fenced.
