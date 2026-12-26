@@ -1,9 +1,12 @@
 ---
 order: 901
+status: retired
 origin: operator
 depends_on: [AZ-4522]
 ---
 # A returned rig refuses changes
+
+> Dropped 2026-12-26 by the owner ("there will be NO zxstation takeover, remove that"). Not to be built.
 
 **Task**: AZ-4523_returned_main_server_fence
 **Name**: Fence of the returned main server

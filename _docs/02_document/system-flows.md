@@ -647,7 +647,7 @@ AC-13, AC-14, AC-60, AC-61, AC-62. Tests: FT-P-44 to FT-P-47, FT-N-13 to FT-N-16
 
 ## Data server flows (ADR-019, copy slice)
 
-Optional. Common preconditions: an installation with one main server and zero or more data servers (D8); each data server runs the same `sunnycloud` release in the data-server role and opens every connection to the main server's web address, or to a private path set in its address setting. Takeover is not here: readiness, the switch, fencing a returned main server and switching back wait on ADR-019 OP-7 to OP-10 (tasks AZ-4522 to AZ-4525). Durations are configuration, as above.
+Optional. Common preconditions: an installation with one main server and zero or more data servers (D8); each data server runs the same `sunnycloud` release in the data-server role and opens every connection to the main server's web address, or to a private path set in its address setting. The takeover was dropped by the owner on 2026-12-26. Durations are configuration, as above.
 
 ## Flow F18: Data server enrolment
 

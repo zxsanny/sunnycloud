@@ -1,7 +1,7 @@
 # Installing a data server (AZ-4517, ADR-019)
 
-A data server keeps a full copy of the files and of the database for the main server, and can take over later
-(E-33). It runs `sunnycloud data-server run` in its own container, under its own system account and that account's
+A data server keeps a full copy of the files and of the database for the main server
+(E-33); it never serves the site. It runs `sunnycloud data-server run` in its own container, under its own system account and that account's
 rootless Docker engine, never on the shared rootful engine (D10). The standby PostgreSQL runs inside the same container
 (D26). A main server needs no step for this: everything here happens on the data server's machine.
 

@@ -26,7 +26,7 @@ pub(crate) struct BundleExtra {
     /// The main database's TLS certificates, PEM, that the standby trusts (`sslrootcert`, D25): the current one, and
     /// the next one too while a renewal is under way. Empty when the main server has none.
     pub db_certificates: Vec<Vec<u8>>,
-    /// Named secrets a takeover needs; empty until the takeover tasks fill it (AZ-4522 to AZ-4525).
+    /// Always empty: planned for a takeover that was dropped (2026-12-26); kept because the format carries the list.
     pub takeover_secrets: Vec<(String, Zeroizing<Vec<u8>>)>,
 }
 

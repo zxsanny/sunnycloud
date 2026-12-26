@@ -1,8 +1,8 @@
 # Dependencies Table
 
 **Date**: 2026-11-05
-**Total Tasks**: 417
-**Total Complexity Points**: 1434
+**Total Tasks**: 413
+**Total Complexity Points**: 1418
 
 Recommended execution order (topological; ties by key). Test-epic refs (E-31) are noted in each task and decomposed at greenfield Step 9.
 
@@ -481,10 +481,6 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4520 | copy_status_and_alarms | 3 | AZ-4513, AZ-4514, AZ-4515, AZ-4518 | AZ-4508 |
 | AZ-4521 | pipeline_second_data_server | 5 | AZ-4511, AZ-4540, AZ-4512, AZ-4513, AZ-4514, AZ-4515, AZ-4516, AZ-4517, AZ-4518, AZ-4519, AZ-4520, AZ-4530 | AZ-4508 |
 | AZ-4530 | data_server_admin_page | 3 | AZ-4516 | AZ-4508 |
-| AZ-4522 | pipeline_takeover_switch | 5 | AZ-4519, AZ-4521 | AZ-4508 |
-| AZ-4523 | returned_main_server_fence | 3 | AZ-4522 | AZ-4508 |
-| AZ-4524 | pipeline_catch_up_and_switch_back | 5 | AZ-4522, AZ-4523 | AZ-4508 |
-| AZ-4525 | takeover_and_restore_drill | 3 | AZ-4519, AZ-4524 | AZ-4508 |
 | AZ-4564 | stale_staged_blob_files_swept | 3 | AZ-4513, AZ-4515 | AZ-3627 |
 | AZ-4565 | decoder_config_and_policy_hygiene | 3 | AZ-3862 | AZ-3634 |
 | AZ-4568 | release_compose_listeners_init_seccomp | 3 | AZ-4447, AZ-4448 | AZ-3621 |

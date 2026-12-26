@@ -1,11 +1,12 @@
 ---
 order: 900
-status: blocked
-blocked_on: owner (2026-12-26: "Not now"; D62, D63 and D64 are decided, A each; starts when the owner says to build the takeover)
+status: retired
 origin: operator
 depends_on: [AZ-4519, AZ-4521]
 ---
 # Pipeline: the admin switches the site to zxstation
+
+> Dropped 2026-12-26 by the owner ("there will be NO zxstation takeover, remove that"). Not to be built.
 
 **Task**: AZ-4522_pipeline_takeover_switch
 **Name**: Takeover switch

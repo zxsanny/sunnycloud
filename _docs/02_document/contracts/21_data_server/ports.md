@@ -200,7 +200,7 @@ Implemented in 11 (`registry/data_server/`), the delivery layer of the ports abo
 
 ## Non-Goals
 
-- Takeover, the serving authority and fencing (ADR-019 OP-7 to OP-10, AZ-4522 to AZ-4525).
+- Takeover, the serving authority and fencing: dropped by the owner on 2026-12-26.
 - HTTP shapes of the routes (11, AZ-4516) and the web page (16, AZ-4530).
 
 ## Wiring on the main server (AZ-4521, batch 260)

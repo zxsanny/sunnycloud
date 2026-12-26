@@ -1,9 +1,12 @@
 ---
 order: 903
+status: retired
 origin: operator
 depends_on: [AZ-4519, AZ-4524]
 ---
 # Try the takeover and a full restore once, on the real machines
+
+> Dropped 2026-12-26 by the owner ("there will be NO zxstation takeover, remove that"). Not to be built.
 
 **Task**: AZ-4525_takeover_and_restore_drill
 **Name**: Takeover and restore drill

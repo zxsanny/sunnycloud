@@ -50,7 +50,7 @@ Step 2.5 of planning. Derived from the 17 flows in `system-flows.md` (the option
 
 ## Data server interaction risks (ADR-019, copy slice)
 
-Added 2026-12-05 with ADR-019. No new project AC yet: each risk is carried by the named task's ACs and the step checks S1-1 to S1-9. Takeover risks (two sites accepting changes, a returned main server, files listed but not copied) wait on ADR-019 OP-7 to OP-10.
+Added 2026-12-05 with ADR-019. No new project AC yet: each risk is carried by the named task's ACs and the step checks S1-1 to S1-9. Takeover risks (two sites accepting changes, a returned main server, files listed but not copied) do not arise: the takeover was dropped on 2026-12-26.
 
 | # | Flow / seam | What can go wrong | Mitigation | Owner |
 |---|-------------|-------------------|------------|-------|

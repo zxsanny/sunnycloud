@@ -6,6 +6,7 @@
 - **Supersedes**: — (amends ADR-002, ADR-006 and ADR-014 as listed below)
 - **Superseded by**: —
 - **Amended**: 2026-12-22 (D72, ADR-023): with lent computers the shared space can be larger than a data server's disk, so "keeps everything" means everything that fits. Files leave the main disk also while a data server is connected.
+- **Amended**: 2026-12-26: the takeover is dropped (owner: "there will be NO zxstation takeover, remove that"). A data server keeps copies only and never serves the site; OP-7 to OP-10 and AZ-4522 to AZ-4525 are void. Everything below about switching the site over is history
 
 ## Context
 
@@ -78,12 +79,12 @@ Safeguards: the data server runs under its own system account; the key and datab
 | OP-4 | How keys and secrets reach a data server and follow rotations | D11: sealed to the data server's own key pair, over the link |
 | OP-5 | Delete delay, mass-delete stop, account deletion, dated copies | D12: 30 days, 200 files in 24 h, copies kept 37 days; D13: account deletion erases within 15 minutes |
 | OP-6 | How an alarm reaches the owner | D14: outside check-in |
-| OP-7 | Fencing a returned main server | **deferred**: takeover only; blocks AZ-4523, AZ-4522 |
-| OP-8 | Pointing the public name at the promoted server | **deferred**: takeover only; trial T4 shows a CDN proxy in front of the public name, so the candidate is a record change there; blocks AZ-4522, AZ-4525 |
-| OP-9 | Switching back, and changes that never reached the copy | **deferred**: takeover only; blocks AZ-4524 |
-| OP-10 | Files listed but not yet copied when the main server is lost | **deferred**: takeover only; blocks AZ-4522 |
+| OP-7 | Fencing a returned main server | **void** (takeover dropped 2026-12-26), was deferred: blocks AZ-4523, AZ-4522 |
+| OP-8 | Pointing the public name at the promoted server | **void** (takeover dropped 2026-12-26), was deferred: trial T4 shows a CDN proxy in front of the public name, so the candidate is a record change there; blocks AZ-4522, AZ-4525 |
+| OP-9 | Switching back, and changes that never reached the copy | **void** (takeover dropped 2026-12-26), was deferred: blocks AZ-4524 |
+| OP-10 | Files listed but not yet copied when the main server is lost | **void** (takeover dropped 2026-12-26), was deferred: blocks AZ-4522 |
 
-The copy slice (AZ-4510 to AZ-4521) needs none of the deferred points. They are asked before AZ-4522 starts.
+The copy slice (AZ-4510 to AZ-4521) needs none of the deferred points. They will not be asked: the takeover is dropped.
 
 ## Contradictions and tensions found while decomposing
 

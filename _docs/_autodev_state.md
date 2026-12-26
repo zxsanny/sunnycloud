@@ -13,7 +13,7 @@ sub_step:
 retry_count: 0
 tracker: jira
 loop: 44
-waiting_on: decision D61; the owner's word to build the takeover (AZ-4522, on hold 2026-12-26); needs N6, N7, N9, N13, N19, N20, N23, N28, N30
+waiting_on: decision D61; needs N6, N7, N9, N13, N19, N20, N23, N28, N30
 branch: dev
 plan_step_index: 0
 assess_round: 0

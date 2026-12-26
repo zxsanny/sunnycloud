@@ -1,9 +1,12 @@
 ---
 order: 902
+status: retired
 origin: operator
 depends_on: [AZ-4522, AZ-4523]
 ---
 # Pipeline: bring rig up to date and switch back
+
+> Dropped 2026-12-26 by the owner ("there will be NO zxstation takeover, remove that"). Not to be built.
 
 **Task**: AZ-4524_pipeline_catch_up_and_switch_back
 **Name**: Catch-up of the old main server and switch back

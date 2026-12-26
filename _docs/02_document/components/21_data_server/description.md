@@ -1,6 +1,6 @@
 # 21 Data server
 
-**Status**: accepted with ADR-019 (2026-12-05). This description covers the copy slice (tasks AZ-4510 to AZ-4521). Takeover waits on the deferred points OP-7 to OP-10 (tasks AZ-4522 to AZ-4525). Optional: an installation without a data server never uses it.
+**Status**: accepted with ADR-019 (2026-12-05). This description covers the copy slice (tasks AZ-4510 to AZ-4521). The takeover was dropped by the owner on 2026-12-26: a data server never serves the site. Optional: an installation without a data server never uses it.
 
 ## 1. High-Level Overview
 
@@ -8,7 +8,7 @@
 
 **Architectural Pattern**: Server component behind `contracts` ports (ADR-015), used in two roles of the same `sunnycloud` release: the **main server** role (issues join codes, answers enrolled data servers, seals key bundles, accepts repairs, collects reports) and the **data server** role (enrols, pulls, verifies, delays removals, reports, checks in).
 
-**Single responsibility**: "Keep verified, complete copies on other machines." Later also "control which site may change data" (takeover, deferred).
+**Single responsibility**: "Keep verified, complete copies on other machines."
 
 **Upstream dependencies**: helpers config, error, clock, audit, ids_hashing, db; `contracts` ports of 04 (stored-file operations, key ring export and key check), 05 (epoch bump, later for the switch). Public-key sealing only through 04's `KeyringTransfer` port (`seal_ring`, `install_sealed_ring`, `new_recipient`, `check_recipient`; D19): 21 has no `hpke` dependency (`scripts/ci/layering.py` allows it in 04 only). The SCRAM-SHA-256 verifier of the replication password is made in 21 with the workspace `hmac`, `sha2`, `base64` and `getrandom` (D21). It imports no component crate.
 
@@ -17,8 +17,6 @@
 ## 2. Scope
 
 **In**: join codes, enrolment, data server tokens (list, rotate, revoke; revoking also cuts replication); the data server's key pair and the sealed key bundle; the key rotation gate; who may open the replication tunnel; the list of files still to copy; copy bookkeeping on the data server; removal delay, mass-delete freeze and the account-deletion exception; dated database copies; space limit; repair in both directions; self-check of copies on the data server; copy and database lag, alarms and the outside check-in.
-
-**Later** (deferred, ADR-019 OP-7 to OP-10): readiness to take over, takeover, fencing a returned main server, switching back.
 
 **Out**: file format, encryption and verification of one blob (04); database replication itself (PostgreSQL); HTTP routing and byte forwarding (11); command parsing and wiring (12); user identity (01); trash (step 2); placing files on a subset of machines or a pool that adds space; client apps.
 
@@ -83,7 +81,7 @@ S1-1 to S1-4, S1-6, S1-7 and S1-9 of `step1-second-data-server.md` in the copy s
 | A restored main database revives a revoked enrolment | every enrolment records the database epoch; the epoch bump of the restore procedure makes all earlier enrolments refused; data servers enrol again and rebuild |
 | A stolen token | encrypted files and their list only; revoke cuts the routes and replication |
 | A data server compromise exposes everything | accepted (D6); safeguards of ADR-019 and D10; re-checked by the next security audit |
-| Two sites accept changes | no automatic switch; one serving-authority rule and the fence arrive with takeover (OP-7) |
+| Two sites accept changes | a data server never serves the site (takeover dropped 2026-12-26) |
 | The component grows into a general cluster manager | one main server, copies only, no election, no placement |
 
 ## 11. Lent computers (loop 14, ADR-023)
