@@ -93,13 +93,21 @@ fn run_engine(name: &str) -> Result<(), OfficeError> {
             )
             .map_err(io("talk to the server"))
         }
-        Kind::Program { command, reads } => {
+        Kind::Program {
+            command,
+            reads,
+            env,
+            ..
+        } => {
             enter_jail(reads)?;
             let [program, arguments @ ..] = command else {
                 return Err(OfficeError::Usage);
             };
             Err(io("start the engine")(
-                Command::new(program).args(arguments).exec(),
+                Command::new(program)
+                    .args(arguments)
+                    .envs(env.iter().copied())
+                    .exec(),
             ))
         }
     }

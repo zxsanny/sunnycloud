@@ -31,6 +31,8 @@ struct Disk {
     ended: Vec<Uuid>,
     /// Why the content cannot be written.
     not_written: Option<NotWritten>,
+    /// Why no edit is taken.
+    refuses: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -81,7 +83,8 @@ impl RoomFile for Memory {
     }
 
     async fn open(&self, kind: Kind, content: Vec<u8>) -> Result<Box<dyn Content>, LiveEnd> {
-        let inner = content::open(kind, content, &LiveLimits::default(), None).await?;
+        let now = sc_clock::Timestamp::from_unix_micros(0);
+        let inner = content::open(kind, content, &LiveLimits::default(), None, now).await?;
         Ok(Box::new(Fragile(inner, self.clone())))
     }
 
@@ -153,6 +156,9 @@ impl Content for Fragile {
     }
 
     async fn edit(&mut self, update: Vec<u8>) -> Result<Vec<u8>, crate::text::EditRefused> {
+        if let Some(why) = self.1.disk().refuses.clone() {
+            return Err(crate::text::EditRefused::NotTaken(why));
+        }
         self.0.edit(update).await
     }
 
@@ -678,6 +684,60 @@ async fn a_save_that_would_lose_something_is_refused_and_no_edit_is_lost() {
     let _bob = Guest::enter(&memory, &room, "Bob").await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(memory.saves()[0].1, "a end");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_edit_after_a_refused_save_is_saved_without_the_long_wait() {
+    // Arrange
+    let memory = Memory::with("end");
+    let room = start(&memory).await;
+    let mut ann = Guest::enter(&memory, &room, "Ann").await;
+    memory.disk().not_written = Some(NotWritten::Loss);
+    ann.types("a ").await;
+    ann.until(|tell| (*tell == LiveTell::SaveFailed(SaveTrouble::Loss)).then_some(()))
+        .await;
+
+    // Act
+    memory.disk().not_written = None;
+    ann.types("b ").await;
+    tokio::time::sleep(Duration::from_secs(6)).await;
+
+    // Assert
+    assert_eq!(memory.saves().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_edit_that_is_not_taken_is_told_to_its_author_alone_and_leaves_no_trace() {
+    // Arrange
+    let memory = Memory::with("end");
+    let room = start(&memory).await;
+    let mut ann = Guest::enter(&memory, &room, "Ann").await;
+    let mut bob = Guest::enter(&memory, &room, "Bob").await;
+    let kept = memory.disk().journal.clone().expect("a journal").updates;
+    memory.disk().refuses = Some("gone".into());
+
+    // Act
+    ann.types("lost ").await;
+
+    // Assert
+    let refused = LiveTell::Refused {
+        seq: 1,
+        why: "gone".into(),
+    };
+    ann.until(|tell| (*tell == refused).then_some(())).await;
+    assert_eq!(
+        memory.disk().journal.clone().expect("a journal").updates,
+        kept
+    );
+    memory.disk().refuses = None;
+    ann.doc = Doc::new();
+    ann.types("a ").await;
+    let refused_or_changed = |tell: &LiveTell| match tell {
+        LiveTell::Refused { .. } => Some(false),
+        LiveTell::Changed(_) => Some(true),
+        _ => None,
+    };
+    assert!(bob.until(refused_or_changed).await);
 }
 
 #[tokio::test(start_paused = true)]

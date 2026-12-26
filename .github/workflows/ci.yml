@@ -111,6 +111,9 @@ jobs:
       - name: Install gnome-keyring, secret-tool and dbus
         run: scripts/ci/watchdog.sh --name install-keyring -- scripts/ci/install-tools.sh keyring-test-deps
       - name: Install the media tools (vipsthumbnail, vipsheader, ffmpeg, ffprobe)
+        # apt prints nothing during one large file, and a slow mirror took minutes for 14 MB; apt itself ends a download
+        # that brings no data for 30 s (install-tools.sh), so a longer silence here is no hang.
+        env: { WATCHDOG_STALL: '600' }
         run: scripts/ci/watchdog.sh --name install-media-tools -- scripts/ci/install-tools.sh media-tools
       - name: cargo llvm-cov nextest, one sixth of the workspace tests
         if: matrix.shard != 'features'
@@ -487,6 +490,9 @@ jobs:
       - name: Install cargo-nextest
         run: scripts/ci/watchdog.sh --name install-tools -- scripts/ci/install-tools.sh cargo-nextest
       - name: Install the host reference tools (vips, ffmpeg, ffprobe, libheif plugins)
+        # apt prints nothing during one large file, and a slow mirror took minutes for 14 MB; apt itself ends a download
+        # that brings no data for 30 s (install-tools.sh), so a longer silence here is no hang.
+        env: { WATCHDOG_STALL: '600' }
         run: scripts/ci/watchdog.sh --name install-media-tools -- scripts/ci/install-tools.sh media-tools
       - name: Decoder container suite IT-10-1 to IT-10-19 (the cases in scope), each failure names its IT id
         # The first run compiles the test binary and the variant's runner; both print nothing for minutes.
@@ -654,7 +660,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
-          key: web-bun-${{ hashFiles('src/web/bun.lock') }}
+          key: web-bun-${{ hashFiles('src/web/bun.lock', 'src/word/bun.lock') }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright

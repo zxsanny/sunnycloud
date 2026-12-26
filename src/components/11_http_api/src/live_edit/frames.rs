@@ -60,6 +60,9 @@ pub(super) fn encode(tell: &LiveTell) -> Option<Vec<u8>> {
         LiveTell::State(update) => [&[0x21][..], update].concat(),
         LiveTell::Changed(update) => [&[0x22][..], update].concat(),
         LiveTell::Confirmed(seq) => [&[0x23][..], &seq.to_le_bytes()].concat(),
+        LiveTell::Refused { seq, why } => {
+            [&[0x2B][..], &seq.to_le_bytes(), why.as_bytes()].concat()
+        }
         LiveTell::Person {
             person,
             may_edit,

@@ -65,6 +65,7 @@ run_watched() {
 build_binaries() {
   cd "$REPO_ROOT/src"
   export CARGO_INCREMENTAL=0 RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.97.1}"
+  build_word
   exec cargo build --release --locked -p sunnycloud-server -p sunnycloud-worker -p decoder-runner -p office-runner
 }
 

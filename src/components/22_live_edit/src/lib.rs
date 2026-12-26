@@ -12,6 +12,7 @@ mod service;
 mod store;
 mod text;
 mod wire;
+mod word;
 
 pub use room::LiveLimits;
 pub use service::LiveRooms;

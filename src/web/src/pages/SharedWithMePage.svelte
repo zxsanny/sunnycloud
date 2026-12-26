@@ -11,7 +11,7 @@
   import { rowRefusals } from './files/refusals.svelte';
   import RowActions from './files/RowActions.svelte';
   import SkeletonRow from './files/SkeletonRow.svelte';
-  import TextEditor from './files/TextEditor.svelte';
+  import FileEditor from './files/FileEditor.svelte';
   import Thumb from './files/Thumb.svelte';
   import TransfersPanel from './files/TransfersPanel.svelte';
 
@@ -134,7 +134,7 @@
     <Lightbox node={opened.item} shareId={opened.share_id} onclose={() => (opened = null)} />
   {/if}
   {#if editing}
-    <TextEditor
+    <FileEditor
       node={editing.item}
       shareId={editing.share_id}
       onsaved={load}

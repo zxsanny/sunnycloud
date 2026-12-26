@@ -39,7 +39,7 @@
   import SelectionBar from './files/SelectionBar.svelte';
   import { Selection } from './files/selection.svelte';
   import SkeletonRow from './files/SkeletonRow.svelte';
-  import TextEditor from './files/TextEditor.svelte';
+  import FileEditor from './files/FileEditor.svelte';
   import ToolbarButton from './files/ToolbarButton.svelte';
   import TransfersPanel from './files/TransfersPanel.svelte';
   import { droppedOf, readDropped, type DropRead, type Dropped } from './files/upload/dropTree';
@@ -459,7 +459,7 @@
     />
   {/if}
   {#if editing}
-    <TextEditor
+    <FileEditor
       node={editing.node}
       shareId={editing.shareId}
       onclose={() => {

@@ -4,15 +4,18 @@ use std::path::Path;
 
 use async_trait::async_trait;
 use contracts::LiveEnd;
+use sc_clock::Timestamp;
 
 use crate::excel::ExcelFile;
 use crate::room::LiveLimits;
 use crate::text::{EditRefused, SharedText};
+use crate::word::WordFile;
 
 /// The content as everybody in the room holds it.
 #[async_trait]
 pub(crate) trait Content: Send + Sync {
-    /// The kind of the file and what else is needed to write it again: bits 0 and 1 for text, 4 for a workbook. It is
+    /// The kind of the file and what else is needed to write it again: bits 0 and 1 for text, 4 for a workbook, 8 for a
+    /// Word document. It is
     /// kept in the journal and told to everybody who comes in.
     fn form(&self) -> u8;
 
@@ -41,9 +44,11 @@ pub(crate) enum NotWritten {
 pub(crate) enum Kind {
     Text,
     Excel,
+    Word,
 }
 
 const EXCEL_FORM: u8 = 4;
+pub(crate) const WORD_FORM: u8 = 8;
 
 impl Kind {
     pub(crate) fn of_name(name: &str) -> Kind {
@@ -53,6 +58,8 @@ impl Kind {
             .any(|excel| ending.eq_ignore_ascii_case(excel))
         {
             Kind::Excel
+        } else if ending.eq_ignore_ascii_case("docx") {
+            Kind::Word
         } else {
             Kind::Text
         }
@@ -62,7 +69,7 @@ impl Kind {
     pub(crate) fn most_bytes(self, limits: &LiveLimits) -> usize {
         match self {
             Kind::Text => limits.file,
-            Kind::Excel => limits.office_file,
+            Kind::Excel | Kind::Word => limits.office_file,
         }
     }
 }
@@ -73,6 +80,7 @@ pub(crate) async fn open(
     file: Vec<u8>,
     limits: &LiveLimits,
     office: Option<&Path>,
+    now: Timestamp,
 ) -> Result<Box<dyn Content>, LiveEnd> {
     if file.len() > kind.most_bytes(limits) {
         return Err(LiveEnd::Unreadable);
@@ -87,7 +95,11 @@ pub(crate) async fn open(
         }
         Kind::Excel => {
             let office = office.ok_or(LiveEnd::Unreadable)?;
-            Ok(Box::new(ExcelFile::open(office, file).await?))
+            Ok(Box::new(ExcelFile::open(office, file, now).await?))
+        }
+        Kind::Word => {
+            let office = office.ok_or(LiveEnd::Unreadable)?;
+            Ok(Box::new(WordFile::open(office, file).await?))
         }
     }
 }
@@ -102,6 +114,10 @@ pub(crate) async fn restore(
     if form == EXCEL_FORM {
         let office = office.ok_or(LiveEnd::Failed)?;
         return Ok(Box::new(ExcelFile::restore(office, updates).await?));
+    }
+    if form == WORD_FORM {
+        let office = office.ok_or(LiveEnd::Failed)?;
+        return Ok(Box::new(WordFile::restore(office, updates).await?));
     }
     let text = SharedText::restore(form, updates.iter().map(Vec::as_slice))
         .map_err(|_| LiveEnd::Failed)?;
@@ -143,13 +159,12 @@ impl Content for ExcelFile {
         EXCEL_FORM
     }
 
-    /// Edits come with AZ-4772.
-    async fn edit(&mut self, _update: Vec<u8>) -> Result<Vec<u8>, EditRefused> {
-        Err(EditRefused::Unreadable)
+    async fn edit(&mut self, update: Vec<u8>) -> Result<Vec<u8>, EditRefused> {
+        ExcelFile::edit(self, update).await
     }
 
-    fn missing_from(&self, _known: &[u8]) -> Result<Vec<u8>, EditRefused> {
-        Ok(self.state())
+    fn missing_from(&self, known: &[u8]) -> Result<Vec<u8>, EditRefused> {
+        self.state(known)
     }
 
     async fn to_file(&mut self) -> Result<Vec<u8>, NotWritten> {

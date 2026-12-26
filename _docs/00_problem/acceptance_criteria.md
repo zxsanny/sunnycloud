@@ -125,6 +125,7 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-95 [v1.0]: Several people who may edit a text file have it open at once, and everybody ends with the same text that holds the edits of all of them; own typing never waits for the network. (Owner 2026-12-23, AZ-4763.)
 - AC-96 [v1.0]: A person who may only view an open file sees the changes and cannot make any. When a share is ended or lowered, it applies to an open file within 5 s.
 - AC-97 [v1.0]: The server saves an open file. After a hard stop of the server every edit it had confirmed is in the file; edits not confirmed are still in the person's browser and are sent again or kept as a conflict copy, never merged twice.
+- AC-98 [v1.0]: Several people who may edit an Excel workbook (`.xlsx`, `.xlsm`) have it open at once: cells, formulas, looks, rows, columns and sheets. Everybody ends with the same workbook as the server; a value typed while somebody puts a row in above lands in the row its author saw; undo takes back only the person's own last edit or says why not. What nobody touched is still in the saved file. A change after which the file could not be saved, or would count as damaged, is refused with the reason. (Owner 2026-12-23, AZ-4763.)
 
 ## Out of scope
 - Version history (a user Trash is in scope since ADR-008).

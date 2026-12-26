@@ -25,5 +25,6 @@ office-shared = { path = "../office-shared" }
 quick-xml = "0.41"
 sc_config = { path = "../shared/config" }
 sc_observability = { path = "../shared/observability" }
+serde_json = { workspace = true }
 sunnycloud-excel = { path = "../excel" }
 thiserror = { workspace = true }

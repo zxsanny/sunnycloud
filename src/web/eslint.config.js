@@ -62,7 +62,8 @@ export default defineConfig(
         {
           patterns: [
             {
-              group: ['$lib/*/*', '!$lib/transfer/parts', '!$lib/files/names'],
+              // The kinds of live files have barrels of their own: each is loaded when its first file is opened.
+              group: ['$lib/*/*', '!$lib/transfer/parts', '!$lib/files/names', '!$lib/live/sheet'],
               message: 'Import a module through its barrel: $lib/<module>.',
             },
           ],
