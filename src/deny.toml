@@ -17,6 +17,9 @@ ignore = [
     { id = "RUSTSEC-2025-0141", reason = "added=2026-12-11; expires=2027-03-11; why=bincode unmaintained, no fix; only named in Cargo.lock by a feature of typed-index-collections (Slint's compiler) that is off, so it is never built; cargo audit reads the lock file" },
     # Live editing (ADR-025), found 2026-12-23.
     { id = "RUSTSEC-2026-0215", reason = "added=2026-12-23; expires=2027-03-23; why=smallstr unmaintained, no fix; yrs keeps short pieces of merged text in it; what a browser sends is checked as valid UTF-8 text before yrs reads it" },
+    # D-Bus of the Linux desktop app, found 2026-12-27. Patched in zbus 6.9.0, which no parent accepts yet; remove this
+    # entry when keyring, tray-icon and Slint take it.
+    { id = "RUSTSEC-2026-0724", reason = "added=2026-12-27; expires=2027-03-27; why=zbus stops reading after a message header field it does not know (local denial of service, no data read or changed); 5.x reaches only the Linux desktop app (keyring, tray icon, Slint), 6.2.1 only the settings window's test driver; never in the server or mobile build" },
 ]
 
 [licenses]
