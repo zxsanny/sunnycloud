@@ -148,3 +148,10 @@ role: launcher
   - tasks: AZ-4931 to AZ-4934 Play MTS videos, drag and drop, open and make zip files (14 pts)
   - expected done: 2026-12-28T12:00Z
   - status: merged (2026-12-27T12:17Z, 6fd24541)
+- sunnycloud-loop-47-vault-word-refused
+  - path: /develop/zxsanny/sunnycloud/.claude/worktrees/sunnycloud-loop-47-vault-word-refused
+  - branch: loop/47-vault-word-refused
+  - session: uds:/run/user/1000/cc-socks/3937303.sock
+  - tasks: vault_word_with_pictures Word files with pictures open in a vault (1 pt)
+  - expected done: 2026-12-28T12:00Z
+  - status: merged (2026-12-27T13:47Z, 234c444e)
