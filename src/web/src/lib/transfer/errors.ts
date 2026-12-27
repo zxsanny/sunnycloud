@@ -1,6 +1,12 @@
 import type { Api } from '$lib/api';
 import type { UnverifiedReason } from './downloadPlan';
-import type { DownloadFailure, Failure, LeftOutReason, LocalReason } from './protocol';
+import type {
+  ArchiveFailure,
+  DownloadFailure,
+  Failure,
+  LeftOutReason,
+  LocalReason,
+} from './protocol';
 
 export type UploadError =
   | 'InvalidName'
@@ -140,6 +146,31 @@ export const LEFT_OUT_TEXT: Record<LeftOutReason, string> = {
   Vault: 'It is an encrypted vault. Download it on the Vaults page.',
   PathTooLong: 'Its folders are nested too deep for a zip file.',
 };
+
+const ARCHIVE_FAILURE_TEXT: Record<ArchiveFailure, string> = {
+  NotAZip: 'This file is not a zip, or it is damaged.',
+  Unsupported: 'This zip is packed or locked in a way that cannot be opened here.',
+  Damaged: 'It is damaged in the zip. Leave it out to take the other files.',
+  NeedsPassword: 'This zip is protected. Type its password.',
+  WrongPassword: 'This password does not open the zip.',
+  HoldersOffline: LEFT_OUT_TEXT.HoldersOffline,
+  HashMismatch: LEFT_OUT_TEXT.HashMismatch,
+  Forbidden: 'You may not read it any more.',
+  NotFound: LEFT_OUT_TEXT.NotFound,
+  Vault: 'It is an encrypted vault, which cannot go into a zip.',
+  PathTooLong: LEFT_OUT_TEXT.PathTooLong,
+  Network: 'The connection was lost. Try again.',
+  SaveFailed: 'The browser has no room for it, or could not write it.',
+  Cancelled: 'Cancelled',
+  TooLarge: 'The browser has no room for this much. Choose fewer files.',
+  NothingSaved: 'None of the files could be read.',
+};
+
+/** Why a zip was not read or made, with the file it is about. */
+export function archiveFailureText(reason: ArchiveFailure, path?: string): string {
+  const about = path !== undefined && reason !== 'WrongPassword' && reason !== 'NeedsPassword';
+  return about ? `“${path}”: ${ARCHIVE_FAILURE_TEXT[reason]}` : ARCHIVE_FAILURE_TEXT[reason];
+}
 
 /** The line under a download that finished without a check (wording of the mockup `web-files.html`). */
 export function unverifiedText(reason: UnverifiedReason, max: number): string {

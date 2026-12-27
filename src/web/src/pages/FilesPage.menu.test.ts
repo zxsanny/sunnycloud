@@ -69,6 +69,7 @@ describe('the context menu of the Files page (AZ-4762)', () => {
         'Open',
         'Share…',
         'Download',
+        'Zip…',
         'Version history…',
       ]);
     },

@@ -9,6 +9,7 @@
   import {
     folderHref,
     folderStore,
+    isZip,
     opensInEditor,
     vaultFolderHref,
     viewPreference,
@@ -127,15 +128,16 @@
   const editsHere = (node: NodeView) => opensInEditor(node) && editable;
   /** The files the viewer steps through: the loaded ones in listing order, but not those that open in the editor. */
   const viewable = $derived(
-    folderStore.items.filter((node) => node.kind === 'file' && !editsHere(node)),
+    folderStore.items.filter((node) => node.kind === 'file' && !editsHere(node) && !isZip(node)),
   );
 
   /** A double click, Enter or a tap: a folder is entered, a text file edited, any other file shown (AZ-4701). */
   function open(node: NodeView) {
     // The vault's folder holds encrypted names: it opens on the vault page.
-    if (node.vault) navigate(vaultFolderHref(node.node_id, folderStore.shareId));
-    else if (node.kind === 'folder') navigate(folderHref(node.node_id, folderStore.shareId));
-    else if (editsHere(node)) editing = { node, shareId: folderStore.shareId };
+    const { shareId } = folderStore;
+    if (node.vault) navigate(vaultFolderHref(node.node_id, shareId));
+    else if (node.kind === 'folder') navigate(folderHref(node.node_id, shareId));
+    else if (editsHere(node) || isZip(node)) editing = { node, shareId };
     else opened = node;
   }
 

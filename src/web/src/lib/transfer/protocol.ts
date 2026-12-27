@@ -42,6 +42,19 @@ export interface LeftOut {
   reason: LeftOutReason;
 }
 
+/** Why a zip could not be read or made. */
+export type ArchiveFailure =
+  | DownloadFailure
+  | LeftOutReason
+  /** The file is not a zip, or is one that ends too early. */
+  | 'NotAZip'
+  /** A zip with a way of packing or locking that is not known here, or with too much in it. */
+  | 'Unsupported'
+  /** A file inside a zip does not match its checksum. */
+  | 'Damaged'
+  | 'NeedsPassword'
+  | 'WrongPassword';
+
 /** A file or folder on its way into a zip. */
 export interface ZipItem {
   id: string;
@@ -53,6 +66,32 @@ export interface ZipItem {
   /** Milliseconds since 1970. */
   modified: number;
   vault: boolean;
+}
+
+/** A file or folder inside a zip. `path` is safe to make; `at` is its place in the zip's own list. */
+export interface ZipEntry {
+  at: number;
+  path: string;
+  folder: boolean;
+  /** Unpacked, as the zip says. */
+  size: number;
+  modified: number;
+  encrypted: boolean;
+}
+
+/** A zip on the server: always one revision of it. */
+export interface RemoteZip {
+  source: ContentSource;
+  size: number;
+  hash: string;
+}
+
+/** Where one extracted file lies in the private file that holds all of them. */
+export interface Extracted {
+  path: string;
+  start: number;
+  size: number;
+  modified: number;
 }
 
 /**
@@ -98,6 +137,31 @@ export type ToWorker =
       sink: DownloadSink;
       maxBytes: number | null;
     }
+  | { type: 'zipList'; job: string; zip: RemoteZip }
+  /** Takes the entries out of a zip, all into one private file. */
+  | {
+      type: 'unzip';
+      job: string;
+      zip: RemoteZip;
+      entries: number[];
+      password: string | null;
+      sink: DownloadSink;
+      maxBytes: number | null;
+    }
+  /**
+   * Makes a zip of the items, or a copy of the zip `into` with the items added; `copy` is where that zip is kept
+   * meanwhile. With a password every added file is encrypted with AES-256.
+   */
+  | {
+      type: 'pack';
+      job: string;
+      shareId: string | null;
+      items: ZipItem[];
+      password: string | null;
+      into: { zip: RemoteZip; copy: DownloadSink } | null;
+      sink: DownloadSink;
+      maxBytes: number | null;
+    }
   /** Small file (at most one block): hash, then `PUT /staged-uploads/{key}`. */
   | { type: 'stage'; job: string; shareId: string | null; file: Blob; stagedKey?: string }
   /** `POST /commits:batch`. The commit ID is made here (sync-core-wasm) and handed back so a retry reuses it. */
@@ -120,6 +184,8 @@ export type ToWorker =
       clientKey?: string;
       clientMtime?: number;
       clientMeta?: Record<string, unknown>;
+      /** Set for a new version of an existing file: the revision it was made from. */
+      baseRevision?: string;
     }
   /**
    * The file of a stopped large upload, selected again: read the session, send only the blocks it lacks. The
@@ -150,6 +216,8 @@ export type LocalReason =
 
 /** Why something failed: the server's answer, or a problem on this side. */
 export type Failure = { kind: 'api'; error: ApiError } | { kind: 'local'; reason: LocalReason };
+
+export type ArchiveMessage = Extract<ToWorker, { type: 'zipList' | 'unzip' | 'pack' }>;
 
 export type FromWorker =
   | { type: 'ready' }
@@ -193,4 +261,10 @@ export type FromWorker =
    * to the browser. `leftOut`: what is not in the zip.
    */
   | { type: 'downloadDone'; job: string; file?: File; leftOut?: LeftOut[] }
-  | { type: 'downloadFailed'; job: string; reason: DownloadFailure; leftOut?: LeftOut[] };
+  | { type: 'downloadFailed'; job: string; reason: DownloadFailure; leftOut?: LeftOut[] }
+  | { type: 'zipListed'; job: string; entries: ZipEntry[] }
+  | { type: 'archiveProgress'; job: string; bytesDone: number; size: number }
+  | { type: 'unzipped'; job: string; file: File; files: Extracted[]; folders: string[] }
+  | { type: 'packed'; job: string; file: File }
+  /** `path`: the file it is about. */
+  | { type: 'archiveFailed'; job: string; reason: ArchiveFailure; path?: string };

@@ -5,6 +5,7 @@
   import RenameDialog from './RenameDialog.svelte';
   import { rowDialog } from './rowDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
+  import PackDialog from './zip/PackDialog.svelte';
   import VersionsDialog from './VersionsDialog.svelte';
 
   const close = () => (rowDialog.current = null);
@@ -26,6 +27,8 @@
     <ShareDialog {nodes} onclose={close} />
   {:else if kind === 'move'}
     <MoveDialog {nodes} {start} from={folderStore.trail} onclose={close} />
+  {:else if kind === 'pack' || kind === 'addToZip'}
+    <PackDialog {nodes} adding={kind === 'addToZip'} onclose={close} />
   {:else if kind === 'versions' && nodes[0]}
     <VersionsDialog node={nodes[0]} shareId={folderStore.shareId} onclose={close} />
   {:else if nodes[0]}

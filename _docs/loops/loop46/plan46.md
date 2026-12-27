@@ -27,4 +27,4 @@ ship: false
 |-------|-------|--------|
 | 1 | AZ-4931 | done |
 | 2 | AZ-4932 | done |
-| 3 | AZ-4933, AZ-4934 | in progress |
+| 3 | AZ-4933, AZ-4934 | done |

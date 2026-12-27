@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Archive from '@lucide/svelte/icons/archive';
   import Download from '@lucide/svelte/icons/download';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Eye from '@lucide/svelte/icons/eye';
@@ -60,7 +61,7 @@
   }
 
   /** The menu closes and the focus is back on its button first, so the dialog returns the focus there. */
-  function choose(next: 'share' | 'rename' | 'move' | 'download') {
+  function choose(next: 'share' | 'rename' | 'move' | 'download' | 'pack') {
     hide();
     if (next === 'download') void transfer.downloadItems([node], shareId);
     else rowDialog.current = { kind: next, nodes: [node] };
@@ -231,6 +232,9 @@
           </button>
         {/if}
         {#if editable}
+          <button type="button" class={MENU_ITEM} role="menuitem" onclick={() => choose('pack')}>
+            <Archive class="size-4" aria-hidden="true" />Zip…
+          </button>
           <button type="button" class={MENU_ITEM} role="menuitem" onclick={() => choose('rename')}>
             <Pencil class="size-4" aria-hidden="true" />Rename…
           </button>

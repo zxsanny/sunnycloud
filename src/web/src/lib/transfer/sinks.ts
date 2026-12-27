@@ -4,6 +4,9 @@ import type { DownloadSink } from './protocol';
 /** A private browser file of an earlier download is kept at most this long (nothing tells the page when its save finished). */
 export const STALE_AFTER_MS = 60 * 60 * 1000;
 export const OPFS_PREFIX = 'dl-';
+/** Unpacked and packed files are removed after their upload; those a closed tab left behind, after a day. */
+export const SCRATCH_PREFIX = 'zip-';
+const SCRATCH_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
 /** The Worker-only synchronous access handle (not in the DOM typings of this TypeScript version). */
 interface SyncAccess {
@@ -24,13 +27,14 @@ export interface DirectoryLike {
   removeEntry(name: string): Promise<void>;
 }
 
-/** Removes private download files older than `STALE_AFTER_MS`. */
+/** Removes the private files that are old enough for nobody to use them. */
 export async function removeStale(directory: DirectoryLike, now: number): Promise<void> {
   for await (const [name, entry] of directory.entries()) {
-    if (!name.startsWith(OPFS_PREFIX) || entry.kind !== 'file' || entry.getFile === undefined)
-      continue;
-    const file = await entry.getFile();
-    if (now - file.lastModified > STALE_AFTER_MS) await directory.removeEntry(name);
+    const scratch = name.startsWith(SCRATCH_PREFIX);
+    if (!(scratch || name.startsWith(OPFS_PREFIX)) || entry.getFile === undefined) continue;
+    const { lastModified } = await entry.getFile();
+    if (now - lastModified > (scratch ? SCRATCH_STALE_AFTER_MS : STALE_AFTER_MS))
+      await directory.removeEntry(name);
   }
 }
 

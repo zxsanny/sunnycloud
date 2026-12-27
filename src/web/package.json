@@ -42,6 +42,7 @@
     "@lezer/highlight": "1.2.5",
     "@lucide/svelte": "1.73.0",
     "@tailwindcss/vite": "4.3.5",
+    "@zip.js/zip.js": "2.29.0",
     "fflate": "0.8.4",
     "openapi-fetch": "0.17.0",
     "packbin": "0.5.1",

@@ -14,8 +14,10 @@ import type { DownloadFailure, DownloadSink, FromWorker, ToWorker } from './prot
 import { SelectionQueue } from './selections.svelte';
 import { OPFS_PREFIX } from './sinks';
 import { downloadFailureOf } from './verifiedRead';
-import { zipItemOf } from './zipEngine';
+import { zipItemOf } from './zipSource';
 import { safeName } from './zipNames';
+
+const MADE_FILE_KEPT_MS = 10 * 60_000;
 
 /** What a download needs before it starts: the file's name, size, the server's file hash and where its bytes are. */
 interface Source {
@@ -59,6 +61,13 @@ export class DownloadQueue extends SelectionQueue {
     return items.length === 1 && only?.kind === 'file'
       ? this.download({ nodeId: only.node_id, shareId })
       : this.downloadZip(items, shareId);
+  }
+
+  /** Gives a file that the browser made to its download manager, and calls `drop` when it has long been read. */
+  saveMade(file: File, drop: () => void) {
+    this.deps.download?.saveFile(file, safeName(file.name));
+    // The browser does not say when it has the file.
+    setTimeout(drop, MADE_FILE_KEPT_MS);
   }
 
   /** Stops a running download; nothing of it is kept. */

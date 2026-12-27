@@ -21,7 +21,7 @@
 ## D3 — How zip files are read and protected
 **Status**: open, needs the owner (cryptography).
 **Choice**: in the browser with `@zip.js/zip.js` 2.29.0 (BSD-3-Clause, no dependencies). A password makes a WinZip AES-256 zip. AES and the old ZipCrypto can be read; ZipCrypto is never written, because it can be broken with a few known bytes.
-- Reversible: yes for the library; a zip once made keeps its format, which 7-Zip, WinZip, WinRAR and Keka open.
+- Reversible: yes for the library; a zip once made keeps its format, which 7-Zip opens (checked with 7-Zip 26); WinZip made the format.
 - If it is wrong: leak of what is in a protected zip.
 - Limits the person is told: file names stay visible, Windows' own zip window cannot open it, a forgotten password cannot be recovered.
 - The password stays in the browser's memory: never stored, logged or sent.

@@ -177,10 +177,11 @@ export class UploadQueue {
           clientMeta: job.sealed?.clientMeta,
         };
         const saved = job.resuming;
+        const { clientKey, made } = job;
         this.send(
           saved
             ? { type: 'resume', ...start, ...savedSession(saved) }
-            : { type: 'upload', ...start, clientKey: job.clientKey },
+            : { type: 'upload', ...start, clientKey, baseRevision: made?.baseRevision },
         );
       }
     }
@@ -230,6 +231,7 @@ export class UploadQueue {
         name: job.name,
         clientMtime: job.sealed ? undefined : job.lastModified,
         clientMeta: job.sealed?.clientMeta,
+        baseRevision: job.made?.baseRevision,
       })),
     });
   }
