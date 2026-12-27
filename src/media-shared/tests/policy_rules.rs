@@ -439,7 +439,7 @@ fn poster_offset_table() {
 #[test]
 fn supported_kinds_table() {
     // Arrange
-    let cases: [(&str, Vec<JobKind>); 10] = [
+    let cases: [(&str, Vec<JobKind>); 11] = [
         ("image/jpeg", vec![JobKind::Stills]),
         ("image/png", vec![JobKind::Stills]),
         ("image/webp", vec![JobKind::Stills]),
@@ -451,6 +451,7 @@ fn supported_kinds_table() {
             "video/x-matroska",
             vec![JobKind::Poster, JobKind::Transcode],
         ),
+        ("video/mp2t", vec![JobKind::Poster, JobKind::Transcode]),
         ("image/svg+xml", vec![]),
         ("application/octet-stream", vec![]),
     ];

@@ -595,3 +595,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4846 | activity_tab | 5 | AZ-4845 | AZ-3624 |
 | AZ-4847 | admin_deletes_a_person | 3 | AZ-3819, AZ-3820 | AZ-3624 |
 | AZ-4928 | post_quantum_key_exchange | 3 | None | AZ-3624 |
+| AZ-4931 | play_mts_videos | 3 | None | AZ-3624 |
+| AZ-4932 | drag_and_drop | 3 | AZ-4701 | AZ-3624 |
+| AZ-4933 | open_zip | 5 | None | AZ-3624 |
+| AZ-4934 | make_zip | 5 | AZ-4933 | AZ-3624 |

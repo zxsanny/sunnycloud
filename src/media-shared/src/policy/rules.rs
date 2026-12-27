@@ -28,7 +28,12 @@ const STILL_MEDIA_TYPES: [&str; 5] = [
     "image/gif",
     "image/heic",
 ];
-const VIDEO_MEDIA_TYPES: [&str; 3] = ["video/mp4", "video/quicktime", "video/x-matroska"];
+const VIDEO_MEDIA_TYPES: [&str; 4] = [
+    "video/mp4",
+    "video/quicktime",
+    "video/x-matroska",
+    "video/mp2t",
+];
 
 /// True when the clip needs neither a remux nor a transcode: every axis holds and the index is
 /// first. A probe without a video stream, or with an unreported axis, is not compliant.

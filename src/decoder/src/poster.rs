@@ -18,7 +18,7 @@ use crate::params::Params;
 use crate::process::input_path;
 use crate::sniff::{Sniffed, read_head, sniff};
 use crate::sys::{O_NOFOLLOW, O_NONBLOCK};
-use crate::video_args::HDR_TO_SDR;
+use crate::video_args::{DEINTERLACE, HDR_TO_SDR};
 
 const FRAME: &str = "poster.png";
 const HDR_TRANSFERS: [&str; 2] = ["smpte2084", "arib-std-b67"];
@@ -87,7 +87,7 @@ fn frame_args(max_edge: u32, at_ms: u64, hdr: bool, cpu: u32) -> Vec<String> {
 /// The downscale comes first: tone mapping at full size costs two to three times more (S5).
 fn filter(max_edge: u32, hdr: bool) -> String {
     let scale = format!(
-        "scale=w='min(iw,{max_edge})':h='min(ih,{max_edge})':force_original_aspect_ratio=decrease:flags=bicubic"
+        "{DEINTERLACE},scale=w='min(iw,{max_edge})':h='min(ih,{max_edge})':force_original_aspect_ratio=decrease:flags=bicubic"
     );
     if hdr {
         format!("{scale},{HDR_TO_SDR},format=rgb24")
@@ -141,7 +141,7 @@ mod tests {
                 "-format_whitelist",
                 "mov,matroska,avi,mpegts",
                 "-codec_whitelist",
-                "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be",
+                "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be,pcm_bluray,ac3,pgssub",
                 "-threads",
                 "2",
                 "-filter_threads",
@@ -160,7 +160,7 @@ mod tests {
                 "-frames:v",
                 "1",
                 "-vf",
-                "scale=w='min(iw,320)':h='min(ih,320)':force_original_aspect_ratio=decrease:flags=bicubic",
+                "bwdif=mode=send_frame:deint=interlaced,scale=w='min(iw,320)':h='min(ih,320)':force_original_aspect_ratio=decrease:flags=bicubic",
                 "-y",
                 "poster.png"
             ]

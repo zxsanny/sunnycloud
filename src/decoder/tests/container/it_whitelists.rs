@@ -124,7 +124,7 @@ fn refused(clips: &Clips) -> Vec<(&'static str, PathBuf)> {
 
 /// Desktop and camera clips the lists pass since the operator decision of 2026-11-28 (S5-D1):
 /// text subtitles in MKV (with a font attachment, as ASS files carry), and 16/24-bit PCM in MOV in
-/// both byte orders. The transcode drops the subtitles and encodes the PCM to AAC.
+/// both byte orders; and camcorder clips (AZ-4931). The transcode drops the subtitles and encodes the PCM to AAC.
 fn widened(clips: &Clips) -> Vec<(&'static str, PathBuf)> {
     let with_subtitle = [
         "-map", "0:v", "-map", "1:a", "-map", "2", "-c:v", "libx264", "-c:a", "aac",
@@ -143,6 +143,17 @@ fn widened(clips: &Clips) -> Vec<(&'static str, PathBuf)> {
             "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-c:a", codec,
         ]
     };
+    // 192-byte packets, as AVCHD writes them.
+    let camcorder = [
+        "-flags",
+        "+ilme+ildct",
+        "-x264-params",
+        "tff=1:keyint=12",
+        "-f",
+        "mpegts",
+        "-mpegts_m2ts_mode",
+        "1",
+    ];
     vec![
         (
             "mkv h264 + aac + subrip",
@@ -170,6 +181,17 @@ fn widened(clips: &Clips) -> Vec<(&'static str, PathBuf)> {
         (
             "mov h264 + pcm_s24be",
             clips.make("s24be.mov", &pcm("pcm_s24be")),
+        ),
+        (
+            "camcorder mts: interlaced h264 + ac3",
+            clips.make("ac3.mts", &[&pcm("ac3")[..], &camcorder[..]].concat()),
+        ),
+        (
+            "camcorder mts: interlaced h264 + pcm_bluray",
+            clips.make(
+                "lpcm.mts",
+                &[&pcm("pcm_bluray")[..], &camcorder[..]].concat(),
+            ),
         ),
     ]
 }

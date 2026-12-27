@@ -22,6 +22,10 @@ pub(crate) const RESULT: &str = "result.mp4";
 /// The tone-mapping chain fixed by gate S5 (10 section 13.2). The downscale must come before it.
 pub(crate) const HDR_TO_SDR: &str = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
 
+/// Joins the two fields of an interlaced picture; a progressive picture passes unchanged. It must come before the
+/// downscale, which would blend the fields into each other (AZ-4931).
+pub(crate) const DEINTERLACE: &str = "bwdif=mode=send_frame:deint=interlaced";
+
 /// What a transcode does beyond the `Params` table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Encode {
@@ -126,7 +130,7 @@ const BT709_TAGS: &str = "setparams=colorspace=bt709:color_primaries=bt709:color
 
 fn filter(encode: &Encode) -> String {
     let (width, height) = encode.size;
-    let scale = format!("scale={width}:{height}:flags=bicubic");
+    let scale = format!("{DEINTERLACE},scale={width}:{height}:flags=bicubic");
     if encode.tone_map {
         format!("{scale},{HDR_TO_SDR},{BT709_TAGS}")
     } else if let Some(convert) = &encode.convert {
@@ -254,7 +258,7 @@ mod tests {
             "-fps_mode",
             "vfr",
             "-vf",
-            "scale=1920:1080:flags=bicubic,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709",
+            "bwdif=mode=send_frame:deint=interlaced,scale=1920:1080:flags=bicubic,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709",
             "-c:v",
             "libx264",
             "-preset",
@@ -319,7 +323,7 @@ mod tests {
             encoder::video_encoder_args(Encoder::Nvenc, 4, &VIDEO)
         );
         assert!(
-            gpu_args[at(&gpu_args, "-vf") + 1].starts_with("scale=1920:1080:flags=bicubic,zscale")
+            gpu_args[at(&gpu_args, "-vf") + 1].contains(",scale=1920:1080:flags=bicubic,zscale")
         );
     }
 
@@ -331,7 +335,7 @@ mod tests {
 
         assert_eq!(
             args[at + 1],
-            format!("scale=1920:1080:flags=bicubic,{HDR_TO_SDR},{BT709_TAGS}")
+            format!("{DEINTERLACE},scale=1920:1080:flags=bicubic,{HDR_TO_SDR},{BT709_TAGS}")
         );
         assert!(args[at + 1].contains("tonemap=tonemap=hable:desat=0"));
     }
@@ -386,7 +390,7 @@ mod tests {
         assert_eq!(
             args[at + 1],
             format!(
-                "scale=1920:1080:flags=bicubic,{},{BT709_TAGS}",
+                "{DEINTERLACE},scale=1920:1080:flags=bicubic,{},{BT709_TAGS}",
                 converting.convert.as_deref().expect("conversion")
             )
         );

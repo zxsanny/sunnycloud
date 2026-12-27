@@ -7,7 +7,7 @@ use std::fs::File;
 use std::io;
 use std::os::unix::fs::FileExt;
 
-/// Bytes the sniffer needs: three MPEG-TS sync bytes 188 apart.
+/// Bytes the sniffer needs: three MPEG-TS sync bytes 188 or 192 apart.
 pub const HEAD_LEN: usize = 512;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +24,9 @@ const HEIF_BRANDS: [&[u8; 4]; 12] = [
     b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs", b"mif1", b"msf1",
     b"avif", b"avis",
 ];
-const TS_PACKET: usize = 188;
+/// Packet length and place of the sync byte of an MPEG transport stream: as broadcast, and as camcorders and Blu-ray
+/// write it (`.mts`, `.m2ts`), with a 4-byte time stamp before each packet.
+const TS_LAYOUTS: [(usize, usize); 2] = [(188, 0), (192, 4)];
 
 /// The first [`HEAD_LEN`] bytes of `file` (fewer when it is shorter), read without moving the
 /// file offset.
@@ -77,10 +79,9 @@ fn riff_form(head: &[u8]) -> Option<&[u8; 4]> {
 }
 
 fn is_transport_stream(head: &[u8]) -> bool {
-    head.len() > 2 * TS_PACKET
-        && [0, TS_PACKET, 2 * TS_PACKET]
-            .iter()
-            .all(|&at| head[at] == 0x47)
+    TS_LAYOUTS
+        .iter()
+        .any(|&(packet, sync)| (0..3).all(|n| head.get(sync + n * packet) == Some(&0x47)))
 }
 
 #[cfg(test)]
@@ -150,17 +151,21 @@ mod tests {
 
     #[test]
     fn video_containers_take_the_poster_path() {
-        let mut ts = vec![0u8; HEAD_LEN];
-        for at in [0, 188, 376] {
-            ts[at] = 0x47;
-        }
+        let stream = |syncs: [usize; 3]| {
+            let mut bytes = vec![0u8; HEAD_LEN];
+            for at in syncs {
+                bytes[at] = 0x47;
+            }
+            bytes
+        };
         let cases = [
             ftyp(b"isom"),
             ftyp(b"mp42"),
             ftyp(b"qt  "),
             padded(&[0x1A, 0x45, 0xDF, 0xA3]),
             riff(b"AVI "),
-            ts,
+            stream([0, 188, 376]),
+            stream([4, 196, 388]),
         ];
 
         for head in cases {
