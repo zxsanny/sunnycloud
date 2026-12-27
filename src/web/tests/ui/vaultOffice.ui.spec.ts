@@ -2,7 +2,7 @@
 // the editors, are saved encrypted, and open again with the edit. No request holds what is in them, or their name.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { emptyDocx } from '../support/wordRoom';
+import { emptyDocx, pictureDocx } from '../support/wordRoom';
 import { emptyXlsx } from '../support/xlsx';
 import { FakeApi } from './fakeApi';
 
@@ -108,6 +108,32 @@ test('a Word document of a vault is stored when it is closed right after typing'
   await row(name).dblclick();
   await expect(box).toHaveValue(new RegExp(SECRET));
   expect(holds(sent, SECRET) || holds(sent, 'Contract')).toBe(false);
+  expect(problems).toEqual([]);
+});
+
+test('a Word document with a picture in a vault is edited, saved and opened again', async ({
+  page,
+}, info) => {
+  // Arrange
+  const name = 'Order.docx';
+  const { sent, problems, row } = await openVault(page, [{ name, buffer: pictureDocx() }]);
+  const dialog = page.getByRole('dialog', { name });
+  const box = dialog.getByRole('textbox', { name: `Text of ${name}` });
+
+  // Act
+  await row(name).dblclick();
+  await expect(box).toBeFocused();
+  await page.keyboard.type(SECRET);
+  await page.keyboard.press('Control+s');
+  await expect(dialog.getByText('All changes are saved.')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('picture.png') });
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+  await row(name).dblclick();
+
+  // Assert
+  await expect(box).toHaveValue(new RegExp(SECRET));
+  expect(holds(sent, SECRET) || holds(sent, 'Order')).toBe(false);
   expect(problems).toEqual([]);
 });
 
