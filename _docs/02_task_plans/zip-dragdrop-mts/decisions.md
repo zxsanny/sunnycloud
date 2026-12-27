@@ -13,7 +13,7 @@
 
 ## D2 — Clips stored before this change
 **Status**: accepted by the owner, 2026-12-27: by file name.
-**Choice**: one migration gives files named `.mts` or `.m2ts` their type and queues their jobs an hour later, at low priority.
+**Choice**: one migration gives files named `.mts` or `.m2ts` their type and queues their jobs for one hour after the last report of a worker (the clock of the application, never `now()`), at low priority.
 **Second opinion**: differs. It would add a small background task that reads the first bytes of each stored file. That also finds clips with another name, but it is code that runs once and stays.
 **Why the migration**: the type is never served inline, and the decoder checks the bytes itself, so a wrong name costs one failed job.
 - Reversible: yes (the down migration). If it is wrong: nothing.
