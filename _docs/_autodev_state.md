@@ -141,3 +141,10 @@ role: launcher
   - branch: loop/37-look-and-feel-improvements
   - tasks: no ticket: Files toolbar icons when narrow, low folder tiles in the grid (4 pts)
   - status: merged (2026-12-24, 17c296a0, merged by the worktree session at the operator's request; types, lint, build, 1,641 web tests, 27 UI and the container browser tests of the merge green)
+- sunnycloud-loop-46-zip-dragdrop-mts
+  - path: /develop/zxsanny/sunnycloud/.claude/worktrees/sunnycloud-loop-46-zip-dragdrop-mts
+  - branch: loop/46-zip-dragdrop-mts
+  - session: uds:/run/user/1000/cc-socks/1904517.sock
+  - tasks: zip-archives Open, extract, create and add to zip files, with passwords (8 pts); drag-drop Drag and drop files and folders (3 pts); mts-playback Play MTS videos (3 pts)
+  - expected done: 2026-12-28T12:00Z
+  - status: in progress

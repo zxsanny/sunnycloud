@@ -242,6 +242,16 @@ healthy, `doctor` all ok, no restarts. **`rollback` cannot go back to `2882713e`
 `/azaion/sunnycloud/backups/db-before-88a3716f-20261227T053048Z.dump` (read back in full), and it loses what was uploaded since. Everyone
 signs in with Google once more. Not tested: a signed-in walk, and whether the Google app is published (in "Testing" people sign in weekly).
 
+Redeployed 2026-12-27, 09:42 UTC, with `e7a4d54a` (AZ-4928), at the owner's word ("release it to prod"): the server's and the worker's
+own TLS connections use `aws-lc-rs` and offer a post-quantum key exchange first. No migration, no change below `deploy/`. GitHub CI green on
+that commit and on `4adb9941`, which adds only notes. The api and worker images were built on rig (next section): 24 minutes, 340 W and 66 C
+on processor 1 at most, slowed while another job used the graphics card. The decoder does not use the library, so its image of `88a3716f`
+got the new tag. The site answered 502 for about 14 seconds. All services healthy, no restarts, row counts unchanged, the public page equals
+the image. The first `doctor`, half a minute after the start, reported one of two workers with a failing decoder self-check; a minute later
+all ok (most likely the new worker's first report, sent before its decoders were ready). `rollback` to `88a3716f` is possible: same schema,
+images still on rig. Backup: `/azaion/sunnycloud/backups/db-before-e7a4d54a-20261227T094143Z.dump` (read back in full). Not tested: a
+signed-in walk (sign-in with Google and Apple, an upload, the Google Drive import).
+
 ## Build on rig under a CPU limit (owner's yes, 2026-12-26)
 
 Building on zxstation is a precaution, not a need. The api image took 9 minutes on rig, at most 246 W for the whole server and 93 C on the
