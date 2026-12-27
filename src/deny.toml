@@ -26,7 +26,7 @@ allow = [
     "Unicode-3.0",
     "BSD-3-Clause",
     "Zlib",
-    # ring, rustls-webpki and untrusted (the TLS stack of sync-core's HTTP client).
+    # aws-lc-rs, aws-lc-sys, rustls-webpki and untrusted (the TLS stack, D61).
     "ISC",
 ]
 # Only rustls-platform-verifier's wasm32 target pulls it (the Mozilla root bundle); no shipped host target links it.
@@ -72,6 +72,8 @@ deny = [
     { crate = "h2:<0.4.16" },
     { crate = "bytes:<1.11.1" },
     { crate = "rustls:<0.23.45" },
+    # One TLS library, aws-lc-rs: ring has no post-quantum key exchange (owner decision D61, AZ-4928).
+    { crate = "ring" },
 ]
 
 [sources]

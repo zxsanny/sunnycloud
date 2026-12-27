@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::Uri;
-use rustls::crypto::ring;
+use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, ProtocolVersion};
 use rustls_platform_verifier::Verifier;
@@ -51,7 +51,7 @@ impl ProbeTls {
 }
 
 fn client(extra_roots: Vec<CertificateDer<'static>>) -> Result<ClientConfig, ProbeTlsError> {
-    let provider = Arc::new(ring::default_provider());
+    let provider = Arc::new(aws_lc_rs::default_provider());
     let verifier = Verifier::new_with_extra_roots(extra_roots, Arc::clone(&provider))
         .map_err(ProbeTlsError::NoTrust)?;
     // `dangerous()` is rustls's name for installing any verifier; this one is the platform verifier.

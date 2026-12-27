@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use reqwest::{Client, Url, redirect};
 use rustls::ClientConfig;
-use rustls::crypto::ring;
+use rustls::crypto::aws_lc_rs;
 use rustls_platform_verifier::Verifier;
 
 #[derive(Debug, thiserror::Error)]
@@ -50,7 +50,7 @@ pub(crate) fn client(limits: Limits) -> Result<Client, AddressError> {
 }
 
 fn build(limits: Limits) -> Result<Client, Box<dyn std::error::Error + Send + Sync>> {
-    let provider = Arc::new(ring::default_provider());
+    let provider = Arc::new(aws_lc_rs::default_provider());
     let verifier = Verifier::new(Arc::clone(&provider))?;
     // `dangerous()` is rustls's name for installing any verifier; this one is the platform verifier.
     let mut tls = ClientConfig::builder_with_provider(provider)

@@ -12,7 +12,7 @@ use contracts::{ByteStream, DriveAccessToken, Fault, StreamError, async_trait};
 use futures_util::stream;
 use reqwest::{Client, Response, StatusCode, Url, redirect};
 use rustls::ClientConfig;
-use rustls::crypto::ring;
+use rustls::crypto::aws_lc_rs;
 use rustls_platform_verifier::Verifier;
 use sc_clock::{Timestamp, parse_rfc3339};
 use serde::Deserialize;
@@ -118,7 +118,7 @@ pub(crate) struct GoogleDrive {
 impl GoogleDrive {
     /// Building opens no socket.
     pub(crate) fn new() -> Result<Arc<Self>, SetupError> {
-        let provider = Arc::new(ring::default_provider());
+        let provider = Arc::new(aws_lc_rs::default_provider());
         let verifier = Verifier::new(Arc::clone(&provider)).map_err(SetupError::NoTrust)?;
         // `dangerous()` is rustls's name for installing any verifier; this one is the platform verifier.
         let mut tls = ClientConfig::builder_with_provider(provider)

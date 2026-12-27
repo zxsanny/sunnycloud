@@ -33,7 +33,7 @@ const JSON: HeaderValue = HeaderValue::from_static("application/json");
 /// reqwest needs a TLS configuration when the workspace enables its rustls feature, even for a URL that never
 /// uses it. This one trusts no server, so an `https` address could never connect; `new` refuses one anyway.
 fn no_server_tls() -> Result<ClientConfig, ApiConfigError> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|error| ApiConfigError::Client(error.to_string()))?

@@ -2,10 +2,10 @@
 //! lifetime of up to 15,777,000 s; the server builds a new one for every code exchange with a short lifetime, so
 //! it never holds a secret that could expire and the operator has no renewal step.
 
+use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use ring::rand::SystemRandom;
-use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use serde_json::json;
 use thiserror::Error;
 
@@ -50,7 +50,7 @@ impl ClientSecretSigner {
             .collect();
         let der = STANDARD.decode(body).map_err(|_| KeyError::Encoding)?;
         let rng = SystemRandom::new();
-        let key = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &der, &rng)
+        let key = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &der)
             .map_err(|_| KeyError::NotAnEcKey)?;
         Ok(ClientSecretSigner {
             key,
@@ -89,7 +89,7 @@ impl ClientSecretSigner {
 
 #[cfg(test)]
 mod tests {
-    use ring::signature::{ECDSA_P256_SHA256_FIXED, KeyPair, UnparsedPublicKey};
+    use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, KeyPair, UnparsedPublicKey};
     use serde_json::Value;
 
     use super::*;
@@ -105,7 +105,7 @@ mod tests {
         let rng = SystemRandom::new();
         let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng)
             .expect("generate a key");
-        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng)
+        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref())
             .expect("load the key");
         let armour = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
         let end = ["-----END", "PRIVATE KEY-----"].join(" ");

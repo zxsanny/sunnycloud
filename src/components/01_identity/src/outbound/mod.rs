@@ -18,7 +18,7 @@ use oauth2::{AsyncHttpClient, HttpRequest, HttpResponse};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::{Client, redirect};
 use rustls::ClientConfig;
-use rustls::crypto::ring;
+use rustls::crypto::aws_lc_rs;
 use rustls_platform_verifier::Verifier;
 use thiserror::Error;
 
@@ -76,7 +76,7 @@ impl OutboundClient {
     }
 
     fn with_lookup(allow_plain_http: bool, lookup: Lookup) -> Result<Self, SetupError> {
-        let provider = Arc::new(ring::default_provider());
+        let provider = Arc::new(aws_lc_rs::default_provider());
         let verifier = Verifier::new(Arc::clone(&provider)).map_err(SetupError::NoTrust)?;
         // `dangerous()` is rustls's name for installing any verifier; this one is the platform verifier.
         let mut tls = ClientConfig::builder_with_provider(provider)

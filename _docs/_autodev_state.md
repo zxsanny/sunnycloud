@@ -5,15 +5,15 @@ flow: existing-code
 kind: product
 step: 9
 name: New Task
-status: not_started
+status: in_progress
 sub_step:
   phase: 0
   name: awaiting-invocation
   detail: ""
 retry_count: 0
 tracker: jira
-loop: 44
-waiting_on: decisions D57, D61; needs N6, N7, N9, N13, N19, N20, N23, N28, N30; a yes for hygiene entry 2 (checked 2026-12-27)
+loop: 45
+waiting_on: needs N6, N7, N9, N13, N19, N20, N23, N28, N30; a yes for hygiene entry 2 (checked 2026-12-27)
 branch: dev
 plan_step_index: 0
 assess_round: 0

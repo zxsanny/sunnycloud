@@ -6,7 +6,7 @@ origin: agent
 severity: high
 depends_on: [AZ-4027]
 status: blocked
-blocked_on: D57 (2026-12-19: what the iPhone does about pictures of the recovery key and vault screens)
+blocked_on: a session on the owner's Mac with Xcode (D57 decided 2026-12-27: A)
 created: 2026-12-17
 scanned: 2026-12-19
 ---
@@ -33,7 +33,7 @@ The owner's Mac with Xcode.
 
 ## Decisions
 
-### D57: the iPhone and pictures of the vault screens (open, asked 2026-12-19)
+### D57: the iPhone and pictures of the vault screens (decided 2026-12-27: A, owner)
 
 **Label**: needs attention (a secret on screen: the recovery key). **Situation**: Android sets FLAG_SECURE from `create`
 to `recoveryKeyClosed` (`contracts/17_android_app/vault_channel.md:25-26`, `VaultChannel.kt`), so no screenshot,

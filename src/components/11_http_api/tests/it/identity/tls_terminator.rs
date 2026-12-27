@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use rcgen::{CertificateParams, Issuer, KeyPair, SanType};
 use rustls::ServerConfig;
-use rustls::crypto::ring;
+use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use sync_core::SyncConfig;
 use tokio::net::{TcpListener, TcpStream};
@@ -70,7 +70,7 @@ fn certificates() -> (CertificateDer<'static>, ServerConfig) {
         .signed_by(&leaf_key, &issuer)
         .expect("leaf certificate");
     let key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(leaf_key.serialize_der()));
-    let mut config = ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    let mut config = ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .expect("TLS 1.3")
         .with_no_client_auth()

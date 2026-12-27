@@ -6,7 +6,7 @@ use std::io;
 use std::sync::Arc;
 
 use rustls::ClientConfig;
-use rustls::crypto::ring;
+use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::{InvalidDnsNameError, ServerName};
 use rustls_platform_verifier::Verifier;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -130,9 +130,9 @@ impl MainSocket {
     }
 }
 
-/// rustls with the ring provider and the platform's trust store, as 01's outbound client.
+/// rustls with the aws-lc-rs provider and the platform's trust store, as 01's outbound client.
 fn tls_connector() -> Result<TlsConnector, TunnelAddressError> {
-    let provider = Arc::new(ring::default_provider());
+    let provider = Arc::new(aws_lc_rs::default_provider());
     let verifier = Verifier::new(Arc::clone(&provider)).map_err(TunnelAddressError::NoTrust)?;
     // `dangerous()` is rustls's name for installing any verifier; this one is the platform verifier.
     let mut config = ClientConfig::builder_with_provider(provider)

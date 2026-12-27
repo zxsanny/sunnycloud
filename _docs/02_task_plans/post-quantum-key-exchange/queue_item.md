@@ -2,10 +2,10 @@
 kind: queue-item
 order: 500
 source: operator question, 2026-12-16 (chat, "post-quantum safe encryption"); security_report.md 2026-11-30, long-term list
-origin: agent
+origin: operator
 depends_on: []
-status: blocked
-blocked_on: D61 (which TLS library gives the Rust clients X25519MLKEM768)
+status: claimed
+loop: 45
 created: 2026-12-16
 scanned: 2026-12-20
 ---
@@ -63,3 +63,5 @@ Evidence: every Rust TLS user takes rustls with `ring` (`src/Cargo.toml:59`; pro
 
 Second opinion (independent Opus agent, 2026-12-20): agrees on A. It found the origin half already settled by the rig
 upgrade. Recommendation: A, decided by "an option that is our own crypto loses" (`design-decisions.md` §Priority).
+
+**Decided 2026-12-27: A (owner).**
