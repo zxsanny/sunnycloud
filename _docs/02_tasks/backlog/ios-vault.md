@@ -6,7 +6,7 @@ origin: agent
 severity: high
 depends_on: [AZ-4027]
 status: blocked
-blocked_on: a session on the owner's Mac with Xcode (D57 decided 2026-12-27: A)
+blocked_on: N32, a session on the owner's Mac with Xcode (D57 decided 2026-12-27: A)
 created: 2026-12-17
 scanned: 2026-12-19
 ---
