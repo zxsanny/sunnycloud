@@ -1,7 +1,7 @@
 //! AC-1 and AC-2 (IT-01-1): one answer for every dead credential, from one indexed read and no write; live
 //! credentials give a principal. Real PostgreSQL, the manual clock, the component on role `sunnycloud`.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

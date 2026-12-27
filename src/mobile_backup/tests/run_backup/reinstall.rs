@@ -8,9 +8,9 @@ use mobile_backup::{BackupApi, BackupOutcome, Trigger};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::support::api::hash_of;
-use crate::support::server::ROOT;
-use crate::support::{LABEL, Rig};
+use crate::run_backup::support::api::hash_of;
+use crate::run_backup::support::server::ROOT;
+use crate::run_backup::support::{LABEL, Rig};
 
 const LARGE: usize = 2 * 1024 * 1024 + 1;
 const SMALL: usize = 1024;

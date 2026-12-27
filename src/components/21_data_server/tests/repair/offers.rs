@@ -5,9 +5,9 @@
 use contracts::{RepairIntakeError, RepairOutcome};
 use uuid::Uuid;
 
-use crate::copy_support::{Env, data};
-use crate::link::offer_all;
-use crate::support::{
+use crate::repair::copy_support::{Env, data};
+use crate::repair::link::offer_all;
+use crate::repair::support::{
     copy_all, copy_file, damage_main, engine, main_file, marked, on_disk, repair, repaired_rows,
 };
 

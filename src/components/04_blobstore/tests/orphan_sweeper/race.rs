@@ -2,8 +2,8 @@
 
 use sunnycloud_blobstore::OrphanStats;
 
-use crate::rows::START;
-use crate::support::{AGE, Interference, Plan, Scene, blob_id};
+use crate::orphan_sweeper::rows::START;
+use crate::orphan_sweeper::support::{AGE, Interference, Plan, Scene, blob_id};
 
 #[tokio::test]
 async fn a_row_inserted_after_the_listing_keeps_the_file() {

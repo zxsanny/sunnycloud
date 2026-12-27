@@ -1,7 +1,7 @@
 //! AC-3: the serialised names of `types` are the ones the worker routes of 08 section 5 use,
 //! and the policy and protocol enums keep the names the decoder contract lists.
 
-mod common;
+use crate::common;
 
 use common::*;
 use media_shared::decoder_protocol::{DecodeError, Event, LimitKind, Request, Response};

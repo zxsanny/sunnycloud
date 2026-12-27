@@ -3,9 +3,9 @@
 use contracts::{FileVersion, FileVersions as _, ShareRole, VersionCaller, VersionError};
 use uuid::Uuid;
 
-use crate::restore_support::{R1_SIZE, R2_SIZE, Restore, TwoRevisions, hours_ago};
-use crate::shared_support::share;
-use crate::usage_support::edit_sized;
+use crate::tree::restore_support::{R1_SIZE, R2_SIZE, Restore, TwoRevisions, hours_ago};
+use crate::tree::shared_support::share;
+use crate::tree::usage_support::edit_sized;
 
 const LIMIT: u32 = 10;
 

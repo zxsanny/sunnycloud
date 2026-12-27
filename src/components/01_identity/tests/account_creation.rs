@@ -2,7 +2,7 @@
 //! and the hook-list cases of the `account_creation_hooks` contract (unset list, second registration), with the
 //! real hooks of 02, 05 and 07a on PostgreSQL 18, the manual clock and the in-process provider.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -2,7 +2,7 @@
 //! Twenty seeds of 1,000 runs; each run draws block count, lane limit and failure probability. Runs with
 //! 25,600 blocks are 1 in 100 so the whole file stays within the 60 s budget of a debug build.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 

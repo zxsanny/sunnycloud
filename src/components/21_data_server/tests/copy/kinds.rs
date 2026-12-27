@@ -3,7 +3,7 @@
 
 use contracts::GcReason;
 
-use crate::support::{Env, data, settings};
+use crate::copy::support::{Env, data, settings};
 
 #[tokio::test]
 async fn every_stored_file_but_an_upload_in_progress_is_held_when_the_copy_is_complete() {

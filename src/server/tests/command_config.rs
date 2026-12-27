@@ -1,7 +1,7 @@
 //! AC-1, AC-3 and AC-5 of AZ-3790 at the library level: what each command asks of configuration, the single
 //! refusal of `serve`, and the text of a refusal.
 
-mod config_support;
+use crate::config_support;
 
 use std::collections::BTreeSet;
 use std::path::Path;

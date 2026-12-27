@@ -9,7 +9,7 @@ use sc_db::Db;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::support::START;
+use crate::transfer::support::START;
 
 /// Same text as 01's `INSERT_ACCOUNT`.
 const INSERT_ACCOUNT: &str = "INSERT INTO accounts (id, state, created_at, display_name, role) \

@@ -8,10 +8,10 @@ use contracts::{
 };
 use uuid::Uuid;
 
-use crate::batch_support::{StagedFile, batch, committed, entry};
-use crate::download_support::read_all;
-use crate::put_support::content;
-use crate::start_support::Rig;
+use crate::transfer::batch_support::{StagedFile, batch, committed, entry};
+use crate::transfer::download_support::read_all;
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::Rig;
 
 fn refusal(result: Result<Download, DownloadError>) -> DownloadError {
     match result {

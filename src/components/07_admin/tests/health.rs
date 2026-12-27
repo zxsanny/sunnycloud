@@ -1,7 +1,7 @@
 //! AC-1 to AC-5 of the health aggregation. The contributors are test contributors (IT-07-6). The checks that
 //! sleep run on tokio's paused clock, so elapsed times are virtual and exact.
 
-mod support;
+use crate::support;
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;

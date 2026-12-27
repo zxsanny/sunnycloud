@@ -6,9 +6,7 @@
 //! ACs that assert a production default): `upload_session_ttl` and `orphan_sweep_age` at their minimum (1 min),
 //! the reaper and the orphan sweep every few seconds, and the tests poll until the outcome shows.
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
 
 use std::time::{Duration, Instant};
 

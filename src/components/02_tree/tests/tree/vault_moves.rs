@@ -8,8 +8,8 @@ use contracts::{TreeServiceError, VaultError};
 use sunnycloud_testkit::{envelope, sealed_name};
 use uuid::Uuid;
 
-use crate::real_ports::jpeg;
-use crate::real_support::Real;
+use crate::tree::real_ports::jpeg;
+use crate::tree::real_support::Real;
 
 /// A vault rooted at `Vault` under the account root, with the folders `a` and `b` in it.
 async fn vault_with_two_folders(real: &Real) -> (Uuid, Uuid, Uuid, Uuid) {

@@ -3,7 +3,7 @@
 //! pause of a busy machine is not the purger's. The statements are read from sqlx's statement log of the test thread
 //! (the purger runs on it).
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

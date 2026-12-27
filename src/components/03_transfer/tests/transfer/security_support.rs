@@ -5,9 +5,9 @@ use contracts::{BlockAck, CommitActor, Staged, UploadError, UploadService};
 use sc_ids::{Hash32, hash_block};
 use uuid::Uuid;
 
-use crate::commit_support::DEVICE;
-use crate::put_support::body;
-use crate::start_support::{Rig, close};
+use crate::transfer::commit_support::DEVICE;
+use crate::transfer::put_support::body;
+use crate::transfer::start_support::{Rig, close};
 
 /// Every row of one account (`$1`) in each table the suite compares, as text in a fixed order.
 const STATE: [&str; 6] = [

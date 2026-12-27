@@ -2,7 +2,7 @@
 //! account's rows in the four account-scoped tables, and no rows without a scope. Rows are written as the schema
 //! owner; every read is made as `sunnycloud`.
 
-mod support;
+use crate::support;
 
 use sc_db::Scope;
 use sqlx::Connection;

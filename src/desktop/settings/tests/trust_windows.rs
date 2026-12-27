@@ -2,7 +2,7 @@
 //! have not run on a Windows host.
 #![cfg(windows)]
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 

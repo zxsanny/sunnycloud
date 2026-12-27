@@ -11,10 +11,10 @@ use sc_testdb::statements::StatementLog;
 use sunnycloud_transfer::SessionReaper;
 use uuid::Uuid;
 
-use crate::batch_support::{StagedFile, batch, entry};
-use crate::commit_support::{commit_request, file_hash};
-use crate::real_support::{Real, jpeg};
-use crate::stamp_order::{is_effect, position, publish_transaction, trimmed};
+use crate::transfer::batch_support::{StagedFile, batch, entry};
+use crate::transfer::commit_support::{commit_request, file_hash};
+use crate::transfer::real_support::{Real, jpeg};
+use crate::transfer::stamp_order::{is_effect, position, publish_transaction, trimmed};
 
 /// Kept on the account through the race: a second release would show as reserved below it.
 const WITNESS: i64 = 1_000_000;

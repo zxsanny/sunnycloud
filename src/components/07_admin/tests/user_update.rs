@@ -1,7 +1,7 @@
 //! AC-2: a role or state change commits in one transaction with its credential revocation and its audit row,
 //! and rolls back as a whole.
 
-mod support;
+use crate::support;
 
 use std::sync::atomic::Ordering;
 

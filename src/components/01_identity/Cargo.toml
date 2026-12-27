@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -69,3 +70,7 @@ base64 = { workspace = true }
 # The test GeoIP database is written at test time; no binary is committed.
 maxminddb-writer = { workspace = true }
 tempfile = "3"
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

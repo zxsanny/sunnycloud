@@ -9,7 +9,7 @@ use sqlx::Connection;
 use sunnycloud_tree::TreeError;
 use uuid::Uuid;
 
-use crate::support::{Fixture, account, node_row};
+use crate::tree::support::{Fixture, account, node_row};
 
 fn request_id() -> CorrelationId {
     CorrelationId::new(Uuid::new_v4())

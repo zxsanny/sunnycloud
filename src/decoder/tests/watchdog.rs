@@ -1,6 +1,4 @@
-//! AC-5 of AZ-3856: a long job does not trip the watchdog. The runner is the library loop with
-//! a real watchdog thread; an abort would end this test process, so passing proves it did not.
-mod common;
+use crate::common;
 
 use std::time::Duration;
 

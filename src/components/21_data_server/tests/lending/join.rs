@@ -6,7 +6,7 @@ use std::time::Duration;
 use contracts::{LendingError, StorageLending, StorageMachineState};
 use sc_ids::{TokenKind, new_token, sha256_token};
 
-use crate::support::{Env, Lending};
+use crate::lending::support::{Env, Lending};
 
 #[tokio::test]
 async fn a_code_joins_one_computer_once_and_only_hashes_are_stored() {
@@ -59,7 +59,7 @@ async fn expired_removed_foreign_and_ownerless_codes_get_one_answer_and_are_coun
         .expect("remove");
     let disabled = lending.person(&env, false).await;
     let ownerless = lending.port.add(&disabled, "nas").await.expect("add");
-    crate::support::set_state(&env, disabled.account_id, "disabled").await;
+    crate::lending::support::set_state(&env, disabled.account_id, "disabled").await;
     let data_server = new_token(TokenKind::DataServerJoinCode).expect("rng");
     let codes = [
         expired.join_code.expose(),

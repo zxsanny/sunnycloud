@@ -7,7 +7,7 @@ use contracts::{
 };
 use uuid::Uuid;
 
-use crate::start_support::Rig;
+use crate::transfer::start_support::Rig;
 
 /// The bytes a body yields before it ends, and the error that ended it, if any.
 pub async fn drain(mut body: PlaintextStream) -> (Vec<u8>, Option<StreamError>) {

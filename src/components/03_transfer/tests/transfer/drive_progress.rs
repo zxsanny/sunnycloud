@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use contracts::{DriveImportService, DriveRunAction, DriveRunState, DriveSkippedFile};
 
-use crate::drive_support::{DriveWorld, PROGRESS, file, form, pdf};
+use crate::transfer::drive_support::{DriveWorld, PROGRESS, file, form, pdf};
 
 const TARGET: &str = "Google Drive";
 

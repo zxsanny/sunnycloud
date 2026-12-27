@@ -3,7 +3,7 @@
 //! login code; a relay or unverified address is never a key; a stalling Apple and a key-set URL that redirects
 //! leave nothing behind. A known identity exists in every test, so a failure is caused by the mutation.
 
-mod support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 

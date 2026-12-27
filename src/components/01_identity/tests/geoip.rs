@@ -2,7 +2,7 @@
 //! database is written at test time (`support::geoip`) and read back by the real `maxminddb` reader; the
 //! approval test runs on real PostgreSQL.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 

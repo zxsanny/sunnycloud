@@ -8,4 +8,4 @@ mod groups;
 mod idle;
 mod ordering;
 mod real_sync;
-mod support;
+pub(crate) mod support;

@@ -1,6 +1,6 @@
 //! AC-7: the export is bounded, complete, filtered and ids only.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 use std::time::Duration;

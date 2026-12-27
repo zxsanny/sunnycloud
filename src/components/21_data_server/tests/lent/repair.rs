@@ -7,8 +7,8 @@ use contracts::{
 };
 use uuid::Uuid;
 
-use crate::link::body;
-use crate::support::{Machine, Site, data};
+use crate::lent::link::body;
+use crate::lent::support::{Machine, Site, data};
 use sunnycloud_blobstore::blob_path;
 
 type Answer = Result<PieceOutcome, RepairIntakeError>;

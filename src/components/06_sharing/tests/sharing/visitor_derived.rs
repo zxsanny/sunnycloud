@@ -15,10 +15,10 @@ use sunnycloud_sharing::{PgShareService, SHARE_TOKEN_PREFIX};
 use sunnycloud_tree::PgTreeReader;
 use uuid::Uuid;
 
-use crate::content_support::{Body, Owner, Version, content_of};
-use crate::harness::Harness;
-use crate::owner_support::audit_rows;
-use crate::visitor_support::{
+use crate::sharing::content_support::{Body, Owner, Version, content_of};
+use crate::sharing::harness::Harness;
+use crate::sharing::owner_support::audit_rows;
+use crate::sharing::visitor_support::{
     HOUR, PASSWORD, VISITOR, cases, current_hash, malformed_tokens, presented,
 };
 

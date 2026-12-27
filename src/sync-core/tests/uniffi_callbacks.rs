@@ -4,11 +4,9 @@
 //! over the same data. Foreign failures arrive as the typed errors the Rust traits define.
 #![cfg(feature = "uniffi")]
 
-mod connect_support;
-mod hash_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::hash_support;
+use crate::support;
+use crate::tree_support;
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::ErrorKind;

@@ -6,9 +6,9 @@ use contracts::{PublicShareService, ShareError, ShareOpen, ShareService};
 use sqlx::{Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::harness::Harness;
-use crate::owner_support::{account_with_root, link_count};
-use crate::visitor_support::{HOUR, VISITOR, current_hash, named_file};
+use crate::share_security::harness::Harness;
+use crate::share_security::owner_support::{account_with_root, link_count};
+use crate::share_security::visitor_support::{HOUR, VISITOR, current_hash, named_file};
 
 async fn row_of(conn: &mut PgConnection, link: Uuid) -> String {
     sqlx::query_scalar("SELECT row_to_json(s)::text FROM share_links s WHERE id = $1")

@@ -5,8 +5,8 @@ use mobile_backup::{
     Trigger, TrustError,
 };
 
-use crate::support::ctx;
-use crate::support::phone::{Phone, URL};
+use crate::run_backup::support::ctx;
+use crate::run_backup::support::phone::{Phone, URL};
 
 #[tokio::test]
 async fn a_server_behind_an_authority_the_user_added_is_marked_so_also_after_a_restart() {

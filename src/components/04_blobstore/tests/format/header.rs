@@ -3,7 +3,7 @@
 use contracts::BlobError;
 use sunnycloud_blobstore::{FORMAT_VERSION, HEADER_LEN, Header, NONCE_PREFIX_LEN};
 
-use crate::support::prefix;
+use crate::format::support::prefix;
 
 fn header() -> Header {
     Header {

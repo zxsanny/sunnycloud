@@ -1,7 +1,6 @@
 //! AZ-3872 AC-1: the reserved interactive slot, the rotating general slot, one job at a time.
 
-mod api_support;
-mod slot_support;
+use crate::slot_support;
 
 use media_shared::types::JobKind;
 use slot_support::{Answer, Entry, Rig, ScriptedApi, compliant_probe, photo_probe};

@@ -3,8 +3,7 @@
 //! a restart each upload asks only for the blocks that were never acknowledged (NFT-RES-22). SIGINT runs the same
 //! order and exits 130.
 
-mod root_support;
-mod serve_support;
+use crate::serve_support;
 
 use std::net::SocketAddr;
 use std::thread;

@@ -4,8 +4,8 @@
 //! leaves nothing applied and `serve` refusing to start. The irreversible `down` has no shipped migration to meet
 //! and is covered by `sc_db` and by the exit mapping unit test of `migration.rs`.
 
-mod root_support;
-mod serve_support;
+use crate::root_support;
+use crate::serve_support;
 
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};

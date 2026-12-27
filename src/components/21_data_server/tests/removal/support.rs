@@ -16,7 +16,7 @@ use sunnycloud_data_server::{
 };
 use uuid::Uuid;
 
-use crate::copy_support::{DataServer, Env, data, settings};
+use crate::removal::copy_support::{DataServer, Env, data, settings};
 
 pub const DAY: Duration = Duration::from_secs(86_400);
 
@@ -138,7 +138,7 @@ pub async fn step(keeper: &RemovalKeeper) -> RemovalStepSummary {
 
 /// Another active account.
 pub async fn new_account(env: &Env) -> Uuid {
-    crate::copy_support::account(&env.db).await
+    crate::removal::copy_support::account(&env.db).await
 }
 
 /// `count` committed files of `account`, seeded from `seed`.

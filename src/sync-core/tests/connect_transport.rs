@@ -1,9 +1,9 @@
 //! AC-4 to AC-6 of AZ-3959: the version header and 426, TLS 1.3 and HTTP/2 only, no cross-host redirect,
 //! and certificates checked against the trust store rather than skipped.
 
-mod connect_support;
-mod request_support;
-mod support;
+use crate::connect_support;
+use crate::request_support;
+use crate::support;
 
 use connect_support::{client, config, connect, failure, valid_info};
 use request_support::{ACCESS, SentinelCredentials, get};

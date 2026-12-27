@@ -3,10 +3,8 @@
 //! file stays with the team. The sharing rules themselves are proved by `pipeline_shared_folder` and the tests of 02,
 //! 03 and 06.
 
-mod pipeline_support;
-mod realtime_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::serve_support;
 
 use pipeline_support::{File, Pipeline, entries, json_type, staged_headers, uuid_of};
 use serde_json::{Value, json};

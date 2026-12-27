@@ -10,7 +10,7 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 # The free-space floor tests measure the free bytes of the shared filesystem and set their floor from them (they take
 # a lock for it inside their binary), so nothing else may write while they run.
 [[profile.default.overrides]]
-filter = "binary(volume_floor)"
+filter = "test(/^volume_floor::/)"
 threads-required = "num-test-threads"
 
 # Tests that assert a wall-clock bound on product code (a transaction under a second, a not-found answer under 25 ms,
@@ -19,7 +19,7 @@ threads-required = "num-test-threads"
 # never silent for 3 s, a silent decoder cancelled within 150 ms of its watchdog, no quota lock wait over its bound) run alone,
 # so other tests starving the CPUs cannot break the bound.
 [[profile.default.overrides]]
-filter = "test(a_token_that_is_not_a_live_password_link) | test(it_07_13_cycles_with_no_deleting_account_write_nothing_and_return_quickly) | test(a_move_racing_an_edit_inside_always_leaves_the_edit_in_the_moved_folder) | test(an_uncontended_write_is_acknowledged_within_twenty_milliseconds) | test(at_07_1_a_deleted_account_leaves_nothing_behind_after_a_purger_restart_mid_cycle) | test(twenty_concurrent_claimers_take_500_jobs_exactly_once) | test(an_escaped_descendant_is_dead_within_a_second_of_the_tool_ending) | test(a_real_ffmpeg_under_the_file_whitelist_writes_progress_blocks_every_half_second) | binary(slot_loop_watchdog) | test(second_account_stays_exact_and_unblocked_under_the_workload)"
+filter = "test(a_token_that_is_not_a_live_password_link) | test(it_07_13_cycles_with_no_deleting_account_write_nothing_and_return_quickly) | test(a_move_racing_an_edit_inside_always_leaves_the_edit_in_the_moved_folder) | test(an_uncontended_write_is_acknowledged_within_twenty_milliseconds) | test(at_07_1_a_deleted_account_leaves_nothing_behind_after_a_purger_restart_mid_cycle) | test(twenty_concurrent_claimers_take_500_jobs_exactly_once) | test(an_escaped_descendant_is_dead_within_a_second_of_the_tool_ending) | test(a_real_ffmpeg_under_the_file_whitelist_writes_progress_blocks_every_half_second) | test(/^slot_loop_watchdog::/) | test(second_account_stays_exact_and_unblocked_under_the_workload)"
 threads-required = "num-test-threads"
 
 # The container suite (AZ-3865) runs the media and runner-logic cases (formats, probe, render, transcode, protocol) on containers
@@ -34,7 +34,7 @@ threads-required = "num-test-threads"
 # nothing else. So does the blobstore health test: its floor is the free bytes plus 64 MiB, and other tests that delete
 # their files freed more than that within its two seconds.
 [[profile.default.overrides]]
-filter = "binary(writer_floor) | test(the_probe_and_the_contributor_report_unavailable_rows)"
+filter = "test(/^writer_floor::/) | test(the_probe_and_the_contributor_report_unavailable_rows)"
 threads-required = "num-test-threads"
 
 # The decoder pixel-limit tests (AZ-3857 AC-2, IT-10-6) assert that an oversized image is refused in under 1 s and a
@@ -42,7 +42,7 @@ threads-required = "num-test-threads"
 # requirement, so they stay and the tests run with nothing else competing for the CPUs. (`probe_bounds`, AZ-3858 AC-1,
 # compares the CPU time of the probe's tools, which load does not skew, so it runs beside other tests.)
 [[profile.default.overrides]]
-filter = "binary(image_bounds)"
+filter = "test(/^image_bounds::/)"
 threads-required = "num-test-threads"
 
 # 100 repetitions of 50 concurrent commits and a live reader on one database (15,000 commits): 117 s on a quiet host,
@@ -59,13 +59,13 @@ slow-timeout = { period = "60s", terminate-after = 30 }
 #   one-minute minimum, `a_30_second_job...` waits 30 s of product time, the scrub, the 100-round races), then
 # - 50: the other tests above ~12 s, so none of them starts last and stretches the end of the run.
 [[profile.default.overrides]]
-filter = "binary(volume_floor) | binary(writer_floor) | test(the_probe_and_the_contributor_report_unavailable_rows) | binary(image_bounds) | binary(container) | test(a_token_that_is_not_a_live_password_link) | test(it_07_13_cycles_with_no_deleting_account_write_nothing_and_return_quickly) | test(a_move_racing_an_edit_inside_always_leaves_the_edit_in_the_moved_folder) | test(an_uncontended_write_is_acknowledged_within_twenty_milliseconds) | test(at_07_1_a_deleted_account_leaves_nothing_behind_after_a_purger_restart_mid_cycle) | test(twenty_concurrent_claimers_take_500_jobs_exactly_once) | test(an_escaped_descendant_is_dead_within_a_second_of_the_tool_ending) | test(a_real_ffmpeg_under_the_file_whitelist_writes_progress_blocks_every_half_second) | binary(slot_loop_watchdog) | test(second_account_stays_exact_and_unblocked_under_the_workload)"
+filter = "test(/^volume_floor::/) | test(/^writer_floor::/) | test(the_probe_and_the_contributor_report_unavailable_rows) | test(/^image_bounds::/) | binary(container) | test(a_token_that_is_not_a_live_password_link) | test(it_07_13_cycles_with_no_deleting_account_write_nothing_and_return_quickly) | test(a_move_racing_an_edit_inside_always_leaves_the_edit_in_the_moved_folder) | test(an_uncontended_write_is_acknowledged_within_twenty_milliseconds) | test(at_07_1_a_deleted_account_leaves_nothing_behind_after_a_purger_restart_mid_cycle) | test(twenty_concurrent_claimers_take_500_jobs_exactly_once) | test(an_escaped_descendant_is_dead_within_a_second_of_the_tool_ending) | test(a_real_ffmpeg_under_the_file_whitelist_writes_progress_blocks_every_half_second) | test(/^slot_loop_watchdog::/) | test(second_account_stays_exact_and_unblocked_under_the_workload)"
 priority = 100
 
 [[profile.default.overrides]]
-filter = "binary(pipeline_large_upload_cleanup) | binary(pipeline_small_batch) | test(a_run_ends_while_blobs_keep_arriving) | test(with_a_delay_after_the_lock_the_second_demotion_waits) | test(fifty_concurrent_commits_feed_each_seq_once_in_order_one_hundred_times) | test(a_30_second_job_with_a_3_second_watchdog_runs_to_the_end) | test(concurrent_redemptions_of_one_invite_create_exactly_one_account)"
+filter = "test(/^pipeline_large_upload_cleanup::/) | test(/^pipeline_small_batch::/) | test(a_run_ends_while_blobs_keep_arriving) | test(with_a_delay_after_the_lock_the_second_demotion_waits) | test(fifty_concurrent_commits_feed_each_seq_once_in_order_one_hundred_times) | test(a_30_second_job_with_a_3_second_watchdog_runs_to_the_end) | test(concurrent_redemptions_of_one_invite_create_exactly_one_account)"
 priority = 90
 
 [[profile.default.overrides]]
-filter = "binary(pipeline_scrub) | binary(pipeline_large_upload) | binary(pipeline_change_feed) | binary(pipeline_media_worker) | binary(video_transcode) | binary(image_fidelity) | binary(video_kills) | test(get_upload_after_a_drop_needs_only_the_cut_in_flight_blocks) | test(get_upload_after_a_restart_loads_the_checkpoint) | test(each_blob_io_event_is_one_line_with_ids_only) | test(of_two_concurrent_writers_of_one_index_exactly_one_content_wins) | test(it_07_9_purger_drains_every_hook_in_order_and_finalizes_last) | test(ten_thousand_guesses_get_one_answer) | test(put_block_four_racing_lanes_assemble_every_slice) | test(erase_batch_deletes_rows_with_their_blobs_queued) | test(commit_batch_a_retried_folder_of_500_small_files_commits_each_once) | test(commit_batch_commits_498_of_500) | test(ds02_) | test(no_committed_revision_names_an_uncommitted_blob) | test(thousand_reads_of_one_principal_and_ten_thousand_of_a_hundred) | test(ten_thousand_tokens_are_strong_distinct) | test(invariants_hold_under_random_failures) | test(reaper_vs_commit_has_one_winner_each_round)"
+filter = "test(/^pipeline_scrub::/) | test(/^pipeline_large_upload::/) | test(/^pipeline_change_feed::/) | test(/^pipeline_media_worker::/) | test(/^video_transcode::/) | test(/^image_fidelity::/) | test(/^video_kills::/) | test(get_upload_after_a_drop_needs_only_the_cut_in_flight_blocks) | test(get_upload_after_a_restart_loads_the_checkpoint) | test(each_blob_io_event_is_one_line_with_ids_only) | test(of_two_concurrent_writers_of_one_index_exactly_one_content_wins) | test(it_07_9_purger_drains_every_hook_in_order_and_finalizes_last) | test(ten_thousand_guesses_get_one_answer) | test(put_block_four_racing_lanes_assemble_every_slice) | test(erase_batch_deletes_rows_with_their_blobs_queued) | test(commit_batch_a_retried_folder_of_500_small_files_commits_each_once) | test(commit_batch_commits_498_of_500) | test(ds02_) | test(no_committed_revision_names_an_uncommitted_blob) | test(thousand_reads_of_one_principal_and_ten_thousand_of_a_hundred) | test(ten_thousand_tokens_are_strong_distinct) | test(invariants_hold_under_random_failures) | test(reaper_vs_commit_has_one_winner_each_round)"
 priority = 50

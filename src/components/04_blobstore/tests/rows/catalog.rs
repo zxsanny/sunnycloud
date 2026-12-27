@@ -3,7 +3,7 @@
 use contracts::{BlobCatalog, BlobPlan, BlobRef};
 use uuid::Uuid;
 
-use crate::support::{Rig, WRAPPED_KEY, account, committed_blob};
+use crate::rows::support::{Rig, WRAPPED_KEY, account, committed_blob};
 
 #[tokio::test]
 async fn own_blob_returns_its_ref_and_foreign_or_unknown_ids_return_none() {

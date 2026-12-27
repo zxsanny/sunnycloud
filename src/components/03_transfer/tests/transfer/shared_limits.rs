@@ -9,11 +9,11 @@ use sc_clock::Clock;
 use sunnycloud_transfer::{ReceiptJanitor, TransferConfig};
 use uuid::Uuid;
 
-use crate::batch_support::{StagedFile, batch, entry};
-use crate::put_support::content;
-use crate::shared_support::Shared;
-use crate::stage_support::stalled;
-use crate::start_support::{MIB, TTL, request, started, transfer_config};
+use crate::transfer::batch_support::{StagedFile, batch, entry};
+use crate::transfer::put_support::content;
+use crate::transfer::shared_support::Shared;
+use crate::transfer::stage_support::stalled;
+use crate::transfer::start_support::{MIB, TTL, request, started, transfer_config};
 
 fn staged(name: &str) -> StagedFile {
     StagedFile {

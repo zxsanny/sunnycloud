@@ -7,7 +7,9 @@ use aead_stream::aead::array::Array;
 use chacha20poly1305::{Key, XChaCha20Poly1305};
 use sunnycloud_blobstore::{BlobLayout, CHUNK_SIZE, TAG_LEN};
 
-use crate::support::{KEY_BYTES, blob_id, chunks_of, cipher, other_blob_id, plaintext, prefix};
+use crate::format::support::{
+    KEY_BYTES, blob_id, chunks_of, cipher, other_blob_id, plaintext, prefix,
+};
 
 fn oracle_chunks(data: &[u8]) -> Vec<Vec<u8>> {
     let key = Key::from(KEY_BYTES);
@@ -119,8 +121,11 @@ fn a_changed_aad_makes_an_oracle_chunk_fail_to_open() {
     let data = plaintext(100);
     let layout = BlobLayout::new(100).expect("layout");
     let mut chunk = oracle_chunks(&data).remove(0);
-    let other =
-        sunnycloud_blobstore::ChunkCipher::new(&crate::support::key(), prefix(), other_blob_id());
+    let other = sunnycloud_blobstore::ChunkCipher::new(
+        &crate::format::support::key(),
+        prefix(),
+        other_blob_id(),
+    );
 
     let result = other.open_chunk(&layout, 0, &mut chunk);
 

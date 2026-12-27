@@ -1,7 +1,7 @@
 //! `AccountAdmin::profile` (AZ-3819, owner decision 2026-11-14): the caller's display name and linked identities,
 //! oldest first, read in the account's own scope on a real PostgreSQL with row-level security on.
 
-mod support;
+use crate::support;
 
 use contracts::{AccountAdmin, AccountAdminError, IdentityView};
 use sc_clock::Timestamp;

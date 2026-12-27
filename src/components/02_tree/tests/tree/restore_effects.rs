@@ -6,9 +6,11 @@ use std::time::Duration;
 use contracts::{Placement, RestoreError};
 use sqlx::Connection;
 
-use crate::mutation_support::close;
-use crate::restore_support::{R1_SIZE, R2_SIZE, Restore, TwoRevisions, hours_ago, micros_after};
-use crate::support::START;
+use crate::tree::mutation_support::close;
+use crate::tree::restore_support::{
+    R1_SIZE, R2_SIZE, Restore, TwoRevisions, hours_ago, micros_after,
+};
+use crate::tree::support::START;
 
 /// The key `sc_db` locks for an account (`DbTx::advisory_lock_account`), taken here from a plain connection.
 const HOLD_ACCOUNT_LOCK: &str =

@@ -1,8 +1,7 @@
 //! AZ-3877: the NVENC preference reaches the plan sent to the decoder, and a failed GPU encode is rerun on
 //! the CPU.
 
-mod api_support;
-mod slot_support;
+use crate::slot_support;
 
 use media_shared::decoder_protocol::{DecodeError, Request};
 use media_shared::policy::{Encoder, Plan};

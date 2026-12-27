@@ -9,8 +9,8 @@
 use contracts::{StartUpload, StartUploadOutcome, UploadError};
 use uuid::Uuid;
 
-use crate::start_ports::CreateFault;
-use crate::start_support::{GIB, MIB, Rig, close, file, hash, node, request, started};
+use crate::transfer::start_ports::CreateFault;
+use crate::transfer::start_support::{GIB, MIB, Rig, close, file, hash, node, request, started};
 
 type Footprint = (i64, i64, i64, usize);
 
@@ -47,7 +47,7 @@ async fn every_refused_start_is_typed_and_leaves_the_reservation_the_rows_and_th
     let (parent, _) = file(&mut owner, rig.account, rig.root, "doc.txt", &hash(1)).await;
     let folder = node(&mut owner, rig.account, Some(rig.root), "folder", "gone").await;
     let other = Uuid::new_v4();
-    crate::support::account(&mut owner, other).await;
+    crate::transfer::support::account(&mut owner, other).await;
     let foreign_root = node(&mut owner, other, None, "folder", "").await;
     close(owner).await;
     rig.exec(&format!(

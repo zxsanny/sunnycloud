@@ -5,7 +5,7 @@ use contracts::ChangePage;
 use sc_clock::Clock;
 use std::time::Duration;
 
-use crate::hold_support::{
+use crate::feed::hold_support::{
     Acct, HANG_GUARD, Held, Rig, config, cursor, eventually, ms, outcome, principal, settle, valid,
 };
 

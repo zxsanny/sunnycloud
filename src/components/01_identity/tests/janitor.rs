@@ -2,7 +2,7 @@
 //! boundary, in every account, reports counts per table, and a second run deletes nothing. Rows sit on both
 //! sides of each boundary; time comes from the manual clock. Real PostgreSQL.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

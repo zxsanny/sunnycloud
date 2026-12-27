@@ -17,9 +17,9 @@ use sunnycloud_data_server::{CopyEngine, CopyPorts, MainRepairIntake};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::copy_support::{DataServer, Env, data, settings};
-use crate::link::{FakeLink, body};
-use crate::support::{
+use crate::repair::copy_support::{DataServer, Env, data, settings};
+use crate::repair::link::{FakeLink, body};
+use crate::repair::support::{
     copy_all, copy_file, damage_main, main_file, main_staged, main_whole, marked, on_disk, repair,
     repaired_rows,
 };

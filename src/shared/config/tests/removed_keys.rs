@@ -1,6 +1,6 @@
 //! AZ-4428: the decoder whitelists are fixed in the binary (gate S5); a setting for them is unknown.
 
-mod common;
+use crate::common;
 
 use common::*;
 use sc_config::{Reason, TABLE};

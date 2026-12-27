@@ -6,7 +6,7 @@ use sc_clock::Clock;
 use sunnycloud_data_server::{CopyEngine, CopySettings, CopyTally};
 use uuid::Uuid;
 
-use crate::support::{DataServer, Env, data, settings};
+use crate::copy::support::{DataServer, Env, data, settings};
 
 /// Runs tally steps until a pass finishes.
 async fn finished_pass(engine: &CopyEngine) -> (CopyTally, u32) {

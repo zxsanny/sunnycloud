@@ -1,10 +1,9 @@
 //! AC-6 and AC-7 of AZ-3966: a desktop device token is never refreshed, and the sign-in calls (device grant,
 //! mobile code exchange, sign-out) return their typed results.
 
-mod auth_support;
-mod connect_support;
-mod request_support;
-mod support;
+use crate::auth_support;
+use crate::request_support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 

@@ -1,11 +1,9 @@
 //! `download` (AZ-3964): only blocks that match the blocklist reach the sink, the whole file matches `content_hash`,
 //! resume starts at a block boundary, missing content is typed.
 
-mod connect_support;
-mod download_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::download_support;
+use crate::support;
+use crate::tree_support;
 
 use std::io;
 use std::sync::Arc;

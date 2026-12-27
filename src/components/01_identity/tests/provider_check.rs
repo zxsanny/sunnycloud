@@ -2,7 +2,7 @@
 //! credentials and leaves the account; anything else ends nothing. Real PostgreSQL and master keyring, manual clock,
 //! the in-process provider as `oidc` (checked) and `github` (never checked).
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;

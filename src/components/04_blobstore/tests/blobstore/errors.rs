@@ -15,7 +15,7 @@ use sunnycloud_blobstore::{
 };
 use uuid::Uuid;
 
-use crate::support::{Fixture, WRAPPED_KEY, account, blob};
+use crate::blobstore::support::{Fixture, WRAPPED_KEY, account, blob};
 
 const KEY_BYTE: u8 = 0xAB;
 

@@ -1,7 +1,7 @@
 //! AC-3 and AC-5 of the account administration (IT-01-15; NFT-SEC-27): finalizing leaves nothing of the account,
 //! and a role change shows in the listing with its state and last login. Real PostgreSQL, the manual clock.
 
-mod support;
+use crate::support;
 
 use contracts::{AccountAdmin, AccountAdminError, AccountFilter, AccountStatus, Page, Role};
 use sc_db::{RunError, Scope};

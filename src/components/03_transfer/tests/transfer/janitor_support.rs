@@ -7,7 +7,7 @@ use sc_clock::Timestamp;
 use sunnycloud_transfer::TransferConfig;
 use uuid::Uuid;
 
-use crate::start_support::{Rig, close, transfer_config};
+use crate::transfer::start_support::{Rig, close, transfer_config};
 
 pub const SHORT_TTL: Duration = Duration::from_millis(400);
 pub const CHECKPOINT_INTERVAL: Duration = Duration::from_millis(100);

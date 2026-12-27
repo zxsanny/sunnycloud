@@ -16,7 +16,7 @@ use sunnycloud_data_server::{Ended, Lender, LenderLink, LenderSettings, LentStor
 use tempfile::TempDir;
 use uuid::Uuid;
 
-use crate::support::{DAY, Machine, Site, data};
+use crate::lent::support::{DAY, Machine, Site, data};
 
 const MIB: u64 = 1 << 20;
 /// Far more than the program needs, on a busy machine too.

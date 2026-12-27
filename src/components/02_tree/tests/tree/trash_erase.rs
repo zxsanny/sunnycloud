@@ -7,10 +7,10 @@ use contracts::{ErasedNodesHook, Fault, RestoreError, TrashError, TreeTrash, asy
 use sc_db::DbTx;
 use uuid::Uuid;
 
-use crate::mutation_support::close;
-use crate::restore_support::Restore;
-use crate::support::START;
-use crate::trash::{cascade, file, listed};
+use crate::tree::mutation_support::close;
+use crate::tree::restore_support::Restore;
+use crate::tree::support::START;
+use crate::tree::trash::{cascade, file, listed};
 
 /// Remembers the nodes of every call.
 #[derive(Default)]
@@ -178,7 +178,7 @@ async fn emptying_the_trash_erases_every_item_and_counts_them() {
 #[tokio::test]
 async fn an_erased_vault_takes_its_earlier_deleted_members_and_frees_the_slot_for_a_new_vault() {
     // Arrange
-    let real = crate::real_support::Real::new().await;
+    let real = crate::tree::real_support::Real::new().await;
     let vault_root = real.make_folder(real.root, "Vault").await;
     real.create_vault(vault_root).await;
     let inner = real
@@ -191,14 +191,14 @@ async fn an_erased_vault_takes_its_earlier_deleted_members_and_frees_the_slot_fo
             .expect("delete");
     }
     let registry = sunnycloud_blobstore::BlobRegistry::new(
-        &crate::lifecycle_support::config(&real.dir.join("volume")),
+        &crate::tree::lifecycle_support::config(&real.dir.join("volume")),
         sc_testdb::clock_at_start(),
     )
     .expect("registry");
     let restore = sunnycloud_tree::PgTreeRestore::new(
         real.service.clone(),
         Arc::new(registry),
-        crate::restore_support::RETENTION,
+        crate::tree::restore_support::RETENTION,
         Arc::new(sunnycloud_sharing::PgShareGuard),
     )
     .with_erase_hooks(vec![Arc::new(

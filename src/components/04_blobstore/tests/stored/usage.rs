@@ -7,8 +7,8 @@ use std::sync::Arc;
 use contracts::{BlobError, StoredBlobs as _};
 use sunnycloud_blobstore::FileStoredBlobs;
 
-use crate::kit::{data_server, rig_config};
-use crate::support::{MIB, Rig, data};
+use crate::stored::kit::{data_server, rig_config};
+use crate::stored::support::{MIB, Rig, data};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn held_bytes_are_the_installed_files_only_and_free_bytes_are_left() {

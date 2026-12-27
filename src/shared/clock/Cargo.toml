@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -27,3 +28,11 @@ default = ["runtime"]
 # so wasm32 client crates and `sc_names` stay free of an async runtime.
 runtime = ["dep:tokio", "dep:tokio-util"]
 test-clock = ["runtime"]
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "no_alloc"
+path = "tests/no_alloc.rs"

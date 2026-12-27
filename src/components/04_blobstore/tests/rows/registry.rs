@@ -7,7 +7,7 @@ use sc_db::{RunError, Scope};
 use sunnycloud_blobstore::{BlobRegistry, BlobstoreConfig};
 use uuid::Uuid;
 
-use crate::support::{Rig, START, Stop, account, config, plan};
+use crate::rows::support::{Rig, START, Stop, account, config, plan};
 
 #[tokio::test]
 async fn register_then_mark_committed_commits_a_committed_row() {
@@ -137,7 +137,7 @@ async fn mark_committed_fails_for_an_absent_or_already_committed_row() {
     // Arrange
     let rig = Rig::new().await;
     let a = account(&rig).await;
-    let committed = crate::support::committed_blob(&rig, a).await;
+    let committed = crate::rows::support::committed_blob(&rig, a).await;
 
     // Act
     let absent = rig

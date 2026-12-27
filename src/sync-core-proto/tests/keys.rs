@@ -1,6 +1,6 @@
 //! AC-5: commit-ID rules (IT-13-17).
 
-mod common;
+use crate::common;
 
 use std::cell::Cell;
 

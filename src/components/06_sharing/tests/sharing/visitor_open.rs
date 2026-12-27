@@ -7,9 +7,9 @@ use sqlx::Connection;
 use sunnycloud_sharing::PgShareService;
 use uuid::Uuid;
 
-use crate::harness::Harness;
-use crate::owner_support::account_with_root;
-use crate::visitor_support::{
+use crate::sharing::harness::Harness;
+use crate::sharing::owner_support::account_with_root;
+use crate::sharing::visitor_support::{
     HOUR, VISITOR, cases, current_hash, malformed_tokens, named_file, new_current_revision,
     presented, unknown_token,
 };

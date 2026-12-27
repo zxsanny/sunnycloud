@@ -6,7 +6,7 @@ use contracts::{BlobError, KeyError};
 use sunnycloud_blobstore::{DataKey, KEY_OPERATOR_TEXT, operator_message};
 use uuid::Uuid;
 
-use crate::support::{Env, KEY_ONE, OTHER_KEY, ids, is_start_refusal};
+use crate::keyring::support::{Env, KEY_ONE, OTHER_KEY, ids, is_start_refusal};
 
 fn assert_operator_refusal(error: &KeyError) {
     assert!(is_start_refusal(error), "{error:?}");

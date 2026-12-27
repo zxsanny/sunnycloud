@@ -6,9 +6,9 @@ use mobile_backup::{BackupCore, BackupError, CheckpointDb, Connector, SessionApi
 use sc_config::Secret;
 use sync_core::{BoxFuture, ConnectError, Credential, CredentialProvider, SyncConfig, SyncError};
 
-use crate::support::Rig;
-use crate::support::log::Capture;
-use crate::support::session::{FakeTrust, MemoryStore};
+use crate::run_backup::support::Rig;
+use crate::run_backup::support::log::Capture;
+use crate::run_backup::support::session::{FakeTrust, MemoryStore};
 
 const ACCESS: &str = "sentinel-access-5d1c9e";
 const REFRESH: &str = "sentinel-refresh-b84f02";

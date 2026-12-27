@@ -1,6 +1,6 @@
 //! AC-2 (framing and matching) and AC-6 (typed errors) against the stub daemon.
 
-mod common;
+use crate::common;
 
 use std::time::Instant;
 

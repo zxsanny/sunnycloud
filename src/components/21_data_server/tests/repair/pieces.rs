@@ -3,9 +3,9 @@
 
 use contracts::{PieceOutcome, RepairIntake as _, RepairIntakeError, RepairOutcome};
 
-use crate::copy_support::{Env, data};
-use crate::link::{body, offer_all};
-use crate::support::{
+use crate::repair::copy_support::{Env, data};
+use crate::repair::link::{body, offer_all};
+use crate::repair::support::{
     copy_all, copy_file, damage_main, engine, main_file, main_staged, main_whole, marked, on_disk,
     repair,
 };

@@ -10,10 +10,10 @@ use sc_clock::{ManualClock, Timestamp};
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::conflict_support::{Done, publish_as};
-use crate::mutation_support::{Tree, close};
-use crate::publish_support::{actor, existing, new_file};
-use crate::support::node;
+use crate::tree::conflict_support::{Done, publish_as};
+use crate::tree::mutation_support::{Tree, close};
+use crate::tree::publish_support::{actor, existing, new_file};
+use crate::tree::support::node;
 
 /// 2026-11-04 09:07:30 UTC.
 const AT_0907: Timestamp = Timestamp::from_unix_micros(1_793_783_250_000_000);

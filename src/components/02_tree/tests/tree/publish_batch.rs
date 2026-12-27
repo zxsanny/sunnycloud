@@ -15,8 +15,8 @@ use sc_error::ErrorCode;
 use sunnycloud_blobstore::{BlobRegistry, BlobstoreConfig};
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::publish_support::{SIZE, TestEffect, actor, effects, new_file};
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{SIZE, TestEffect, actor, effects, new_file};
 
 const BATCH: usize = 500;
 const RESERVED: i64 = 10;

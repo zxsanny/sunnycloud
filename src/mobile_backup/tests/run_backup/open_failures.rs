@@ -6,7 +6,7 @@ use std::io::ErrorKind;
 use mobile_backup::Trigger;
 use sync_core::SyncError;
 
-use crate::support::Rig;
+use crate::run_backup::support::Rig;
 
 #[tokio::test]
 async fn a_failed_photo_is_tried_again_only_when_the_app_is_opened() {

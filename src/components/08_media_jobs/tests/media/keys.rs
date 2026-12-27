@@ -4,7 +4,7 @@
 use sqlx::{Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::support::{
+use crate::media::support::{
     DerivedRow, Fixture, JobRow, account_with_revision, blob, constraint, derived, job, sqlstate,
 };
 

@@ -1,5 +1,4 @@
-//! Socket loop with a scripted job: AC-3, AC-4, AC-5, AC-7 and the session rules around them.
-mod common;
+use crate::common;
 
 use std::sync::atomic::Ordering;
 use std::thread;

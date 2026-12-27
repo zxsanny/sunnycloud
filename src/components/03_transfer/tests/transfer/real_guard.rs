@@ -7,10 +7,10 @@
 use contracts::{CommitServiceError, UploadError};
 use uuid::Uuid;
 
-use crate::batch_support::{StagedFile, batch, entry};
-use crate::commit_support::commit_request;
-use crate::real_support::{Real, jpeg};
-use crate::start_support::{MIB, request};
+use crate::transfer::batch_support::{StagedFile, batch, entry};
+use crate::transfer::commit_support::commit_request;
+use crate::transfer::real_support::{Real, jpeg};
+use crate::transfer::start_support::{MIB, request};
 
 #[tokio::test]
 async fn a_deleting_account_is_refused_by_every_transfer_entry_point_with_nothing_written() {

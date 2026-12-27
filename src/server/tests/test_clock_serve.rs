@@ -2,8 +2,7 @@
 //! listener and a scheduler decision follows it (AC-1), and the process holds one `OffsetClock` (AC-2). A default
 //! build has no test-clock listener, key or route (AC-3).
 
-mod root_support;
-mod serve_support;
+use crate::serve_support;
 
 use std::time::Duration;
 

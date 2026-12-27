@@ -1,7 +1,7 @@
 //! AZ-3871 AC-4 (typed errors only) and the job calls against the real runner socket loop: events,
 //! cancel, and the rule that an abandoned call closes the connection.
 
-mod decoder_support;
+use crate::decoder_support;
 
 use std::future::pending;
 use std::sync::atomic::Ordering;

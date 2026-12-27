@@ -1,7 +1,7 @@
 //! AC-8: Ctrl-C is cooperative. This file holds one test on purpose: it raises a real SIGINT at the test
 //! process, and a second concurrent test would receive it too.
 
-mod support;
+use crate::support;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};

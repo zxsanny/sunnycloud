@@ -5,7 +5,7 @@ use std::fs;
 use contracts::KeyError;
 use uuid::Uuid;
 
-use crate::support::{Env, KEY_ONE, OTHER_KEY, candidate};
+use crate::keyring::support::{Env, KEY_ONE, OTHER_KEY, candidate};
 
 const INIT_EVENT: &str = "event = 'admin_action' AND detail->>'action' = 'keycheck_init'";
 

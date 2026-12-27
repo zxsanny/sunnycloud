@@ -9,4 +9,4 @@ source: 2026-12-20, loop 10 (AZ-4722), batch 278
   same file loaded as `support/provider.rs` resolves it under `support/provider/child.rs`.
 - So every child module of `provider.rs` carries `#[path = "..."]` (relative to `support/`), as `mini_http` and
   `offline` do. Without it `cargo fmt --all --check` fails with "failed to resolve mod" and 07's test does not build.
-- After a change there, also build `cargo test -p <07_admin package> --test dev_seed`.
+- After a change there, also build `cargo test -p <07_admin package> --test all dev_seed::`.

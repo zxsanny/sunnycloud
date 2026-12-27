@@ -3,10 +3,6 @@
 //! cross-origin cookie 403 `csrf_rejected`), the cross-account half of AC-4 with A's current `If-Match`, and AC-7
 //! (the routes are served). Without it (v1.0, v1.1): no vault route answers (AC-7).
 
-mod root_support;
-mod serve_support;
-mod vault_support;
-
 #[cfg(feature = "vault")]
 mod v12 {
     use crate::vault_support::{

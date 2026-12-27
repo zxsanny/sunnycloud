@@ -9,7 +9,7 @@ use media_api::WorkerJobsFacade;
 use sc_clock::Clock;
 use sqlx::Connection;
 
-use crate::accept_support::Accept;
+use crate::media::accept_support::Accept;
 
 const HOUR: Duration = Duration::from_secs(3600);
 

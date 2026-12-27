@@ -1,7 +1,7 @@
 //! A database failure behind an admin call or the lifecycle hook is the unexpected tier, with the database
 //! failure as its source and no SQL or constraint text in the message.
 
-mod support;
+use crate::support;
 
 use contracts::{AccountLifecycleHook, LifecycleError, QuotaAdminError};
 use sc_db::{DbError, RunError, Scope};

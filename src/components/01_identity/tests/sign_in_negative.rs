@@ -2,7 +2,7 @@
 //! session, account, identity or login code. Case 12 (wrong code verifier) is in `mobile_code.rs`.
 //! A known identity exists in every test, so a failure is caused by the mutation and not by a missing identity.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

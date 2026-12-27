@@ -6,9 +6,9 @@ use contracts::{CommitServiceError, UploadError};
 use sc_ids::Hash32;
 use uuid::Uuid;
 
-use crate::commit_support::{commit_request, file_hash};
-use crate::put_support::content;
-use crate::start_support::{MIB, Rig, TTL, now};
+use crate::transfer::commit_support::{commit_request, file_hash};
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, Rig, TTL, now};
 
 /// 64 KiB: the most `read_head` returns (`commit_service.md`).
 const HEAD_MAX: u32 = 64 * 1024;

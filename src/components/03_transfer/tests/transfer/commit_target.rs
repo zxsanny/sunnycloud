@@ -8,9 +8,9 @@ use std::sync::Arc;
 use contracts::CommitServiceError;
 use uuid::Uuid;
 
-use crate::commit_support::{DEVICE, commit_request};
-use crate::put_support::content;
-use crate::start_support::{MIB, Rig, close, file, hash};
+use crate::transfer::commit_support::{DEVICE, commit_request};
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, Rig, close, file, hash};
 
 const NAME: &str = "notes.txt";
 

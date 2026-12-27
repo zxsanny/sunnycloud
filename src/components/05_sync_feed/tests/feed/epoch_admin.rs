@@ -4,8 +4,8 @@
 use contracts::{EpochAdmin, Marker};
 use sc_clock::Timestamp;
 
-use crate::epoch_support::{Epochs, start_seconds};
-use crate::marker_double::MarkerDouble;
+use crate::feed::epoch_support::{Epochs, start_seconds};
+use crate::feed::marker_double::MarkerDouble;
 
 fn at(seconds: i64) -> Timestamp {
     Timestamp::from_unix_micros(seconds * 1_000_000)

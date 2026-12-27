@@ -1,6 +1,6 @@
 //! `cpu_transcode_plan`: the plan a failed `Remux` or a failed hardware encode is rerun with.
 
-mod common;
+use crate::common;
 
 use common::{capabilities, video_probe};
 use media_shared::policy::{AudioPlan, Decision, Encoder, Plan, cpu_transcode_plan, decide};

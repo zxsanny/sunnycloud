@@ -15,8 +15,8 @@ use sunnycloud_blobstore::{BlobRegistry, BlobstoreConfig, GcQueue, GcSweeper, bl
 use sunnycloud_tree::PgTreeLifecycle;
 use uuid::Uuid;
 
-use crate::mutation_support::{Tree, close};
-use crate::support::START;
+use crate::tree::mutation_support::{Tree, close};
+use crate::tree::support::START;
 
 const DAY: Duration = Duration::from_secs(86_400);
 

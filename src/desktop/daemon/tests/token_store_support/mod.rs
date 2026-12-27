@@ -68,11 +68,15 @@ pub fn run_child(case: &str, bus: Bus, token: &str, state_home: StateHome) -> Ch
             dirs.path().join("state").display()
         ));
     }
-    let child_test = format!("exec \"$0\" --exact {case} --ignored --nocapture --test-threads=1");
+    let child_test =
+        format!("exec \"$0\" --exact token_keyring::{case} --ignored --nocapture --test-threads=1");
     match bus {
-        Bus::None => command
-            .arg(exe)
-            .args(["--exact", case, "--ignored", "--nocapture"]),
+        Bus::None => command.arg(exe).args([
+            "--exact",
+            &format!("token_keyring::{case}"),
+            "--ignored",
+            "--nocapture",
+        ]),
         Bus::WithoutSecretService => {
             let config = bare_bus_config(dirs.path(), &runtime);
             command

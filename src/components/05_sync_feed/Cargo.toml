@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -38,3 +39,7 @@ sunnycloud-testkit = { path = "../testkit" }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 uuid = { workspace = true, features = ["v4"] }
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

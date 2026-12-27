@@ -12,8 +12,8 @@ use sunnycloud_sync_feed::PgFeedReader;
 use tokio::sync::{Barrier, oneshot};
 use uuid::Uuid;
 
-use crate::read_support::feed_config;
-use crate::stamp_concurrency::{committed, one_account};
+use crate::feed::read_support::feed_config;
+use crate::feed::stamp_concurrency::{committed, one_account};
 
 const WRITERS: usize = 50;
 const ROUNDS: usize = 20;

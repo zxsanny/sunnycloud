@@ -2,8 +2,8 @@
 //! checked by `IdentityConfig::validate` and `IdentityProvidersCheck`, and the Apple keys of the settings make
 //! the provider.
 
-mod config_validate;
-mod support;
+use crate::config_validate;
+use crate::support;
 
 use config_validate::{keys, refused_then_accepted, valid};
 use sunnycloud_identity::{IdentityConfig, IdentityError, IdentityProvidersCheck};

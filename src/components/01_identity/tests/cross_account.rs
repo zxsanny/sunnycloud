@@ -3,7 +3,7 @@
 //! accounts, their 2 sessions and 2 device tokens each, and A's grants are made through the real services (setup
 //! token, member invite, sign-in, device grant) with the real lifecycle hooks on PostgreSQL 18.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 

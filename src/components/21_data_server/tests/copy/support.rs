@@ -28,7 +28,7 @@ use sunnycloud_data_server::{
 };
 use uuid::Uuid;
 
-use crate::link::{FakeLink, TestGauge, read_all};
+use crate::copy::link::{FakeLink, TestGauge, read_all};
 
 pub const KEY_ONE: [u8; 32] = [0x11; 32];
 pub const KEY_TWO: [u8; 32] = [0x22; 32];
@@ -129,7 +129,7 @@ impl Env {
         let written = self
             .main
             .writer
-            .write_complete(account, bytes.len() as i64, crate::link::body(bytes))
+            .write_complete(account, bytes.len() as i64, crate::copy::link::body(bytes))
             .await
             .expect("blob is written");
         let blob_id = written.plan.blob_id;

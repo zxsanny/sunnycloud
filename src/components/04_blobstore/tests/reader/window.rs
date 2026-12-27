@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use crate::support::{MIB, Rig, consume, data, next};
+use crate::reader::support::{MIB, Rig, consume, data, next};
 
 const SIZE: usize = 3 * MIB;
 /// Long enough for a read-ahead task that is not held back to read several chunks of the scratch volume.

@@ -1,7 +1,7 @@
 //! AC-2 line schema, AC-3 (the part this crate owns: a span carries the request id to the events inside it),
 //! the audit stream, text format and the sink-failure counter.
 
-mod common;
+use crate::common;
 
 use std::io;
 
@@ -60,7 +60,7 @@ fn ac2_a_full_event_is_one_json_line_with_exactly_the_schema_fields() {
     let value: Value = serde_json::from_str(line).expect("json");
     assert_eq!(value["ts"], "2026-11-06T09:11:12.123456Z");
     assert_eq!(value["level"], "info");
-    assert_eq!(value["target"], "logging_schema");
+    assert_eq!(value["target"], module_path!());
     assert_eq!(value["msg"], "upload committed");
     assert_eq!(value["request_id"], REQUEST);
     assert_eq!(value["component"], "api");

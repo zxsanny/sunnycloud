@@ -5,9 +5,9 @@ use mobile_backup::{diagnostics, log_subscriber};
 use sync_core::SyncError;
 use tracing::level_filters::LevelFilter;
 
-use crate::support::log::Capture;
-use crate::support::phone::Phone;
-use crate::support::server::ROOT;
+use crate::run_backup::support::log::Capture;
+use crate::run_backup::support::phone::Phone;
+use crate::run_backup::support::server::ROOT;
 
 const NAME: &str = "SENTINELNAME";
 

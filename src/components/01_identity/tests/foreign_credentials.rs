@@ -3,7 +3,7 @@
 //! code and the device code are minted by the real services. Each is presented to `authenticate` as a session and
 //! as a device credential, and no row of any table changes.
 
-mod support;
+use crate::support;
 
 use contracts::{Authenticator, AuthenticatorError, ClientKind, DeviceGrantService};
 use support::auth::{authenticator, device, session};

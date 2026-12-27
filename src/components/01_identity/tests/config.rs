@@ -2,8 +2,8 @@
 //! refusals of the providers list and the public URL. Defaults are read, never waited for. The Apple provider
 //! rules are in `config_apple.rs`, a partly configured provider in `config_providers_partial.rs`.
 
-mod config_validate;
-mod support;
+use crate::config_validate;
+use crate::support;
 
 use config_validate::{assert_refused_then_accepted, keys, valid};
 use sunnycloud_identity::IdentityConfig;

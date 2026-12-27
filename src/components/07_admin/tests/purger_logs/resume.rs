@@ -12,13 +12,13 @@ use sc_clock::{Clock, SystemClock};
 use sqlx::{Connection, PgConnection};
 use tokio::sync::Notify;
 
-use crate::capture;
 use crate::purge_support::probes::{
     MAX_CYCLES, deleted_audits, drain, files_left, rows_of, state, total,
 };
 use crate::purge_support::recording::{Fault, Log, RecordedAccounts, failed_calls, record_hooks};
 use crate::purge_support::seed::{self, NAME_MARKER};
 use crate::purge_support::world::{HOOK_NAMES, MEDIA_POSITION, PurgeWorld, Wiring};
+use crate::purger_logs::capture;
 
 const FILES: usize = 500;
 

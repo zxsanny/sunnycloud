@@ -8,7 +8,7 @@ use sc_db::{DbError, RunError, Scope};
 use sunnycloud_sync_feed::{account_feed_missing, horizon_error, read_error, stamp_error};
 use uuid::Uuid;
 
-use crate::support::Fixture;
+use crate::feed::support::Fixture;
 
 const FORBIDDEN_TEXT: [&str; 7] = [
     "account_feeds",

@@ -4,9 +4,9 @@
 use contracts::{CommitActor, EntryResult, PublishResult, TreeCommit};
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::publish_support::{existing, new_file};
-use crate::reader_support::reader;
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{existing, new_file};
+use crate::tree::reader_support::reader;
 
 fn device(tree: &Tree, label: &str) -> CommitActor {
     CommitActor {

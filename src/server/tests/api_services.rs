@@ -1,7 +1,7 @@
 //! AZ-3789 AC-1: `ApiServices` built for `serve` against PostgreSQL 18 and a blob volume holds, for every port 11
 //! requires, the one instance the root's builders made for every other consumer (so none is a test double).
 
-mod root_support;
+use crate::root_support;
 
 use sunnycloud_server::root::{
     self, Admin, Feed, Identity, Media, MediaPlanning, Sharing, Transfer, Tree,

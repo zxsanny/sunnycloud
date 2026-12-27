@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use contracts::{Confirmed, KeyDelivery, KeyDeliveryError};
 
-use crate::support::{
+use crate::key_delivery::support::{
     DB_CERTIFICATE, DataServer, Env, KEY_ONE, KEY_TWO, NEXT_DB_CERTIFICATE, same_password,
 };
 

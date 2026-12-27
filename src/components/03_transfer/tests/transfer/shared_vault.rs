@@ -10,10 +10,10 @@ use sunnycloud_testkit::{envelope, sealed_name};
 use sunnycloud_transfer::TransferConfig;
 use uuid::Uuid;
 
-use crate::batch_support::{StagedFile, batch, committed, entry};
-use crate::put_support::{body, content};
-use crate::shared_support::{share, uploads_of};
-use crate::start_support::{MIB, Rig, request, transfer_config};
+use crate::transfer::batch_support::{StagedFile, batch, committed, entry};
+use crate::transfer::put_support::{body, content};
+use crate::transfer::shared_support::{share, uploads_of};
+use crate::transfer::start_support::{MIB, Rig, request, transfer_config};
 
 /// A 1 MiB file (the limit set here), encrypted in chunks of 64 KiB.
 const SMALL_LIMIT: i64 = MIB + 256;
@@ -84,7 +84,7 @@ async fn an_editor_of_a_shared_vault_is_held_to_the_vault_limit_and_keeps_the_fi
     .fetch_one(&mut conn)
     .await
     .expect("the stored revision");
-    crate::start_support::close(conn).await;
+    crate::transfer::start_support::close(conn).await;
     let meta: serde_json::Value =
         serde_json::from_str(&meta.expect("client_meta is kept")).expect("client_meta is JSON");
     let expected: serde_json::Value =
@@ -108,6 +108,6 @@ async fn used(rig: &Rig) -> i64 {
         .fetch_one(&mut conn)
         .await
         .expect("the owner's quota row");
-    crate::start_support::close(conn).await;
+    crate::transfer::start_support::close(conn).await;
     used
 }

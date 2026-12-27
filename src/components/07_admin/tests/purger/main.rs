@@ -3,11 +3,6 @@
 //! and `overlap` (IT-07-12) run it over the real hooks of 06, 02, 03, 08, 05 and 07a with 04's GC.
 //! IT-07-10 and AC-6 read the log lines and live in `purger_logs`; IT-07-13 records statements in `purger_idle`.
 
-#[path = "../purge_support/mod.rs"]
-mod purge_support;
-#[path = "../support/mod.rs"]
-mod support;
-
 mod drain;
 mod drive_grant;
 mod overlap;

@@ -1,6 +1,6 @@
 //! AC-3: the quota section binds `default_quota`, no default when unset (the free space is shared), and refuses a value it cannot parse.
 
-mod support;
+use crate::support;
 
 use sc_config::{ConfigError, KeyProblem, Reason};
 use sunnycloud_quota::{MAX_LIMIT_BYTES, QuotaConfig};

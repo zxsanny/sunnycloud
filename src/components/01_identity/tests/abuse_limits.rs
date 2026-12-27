@@ -3,7 +3,7 @@
 //! scaled to milliseconds; a limited caller cannot use even a correct code; each exhaustion writes one
 //! `abuse_trip` event and one WARN line with ids only. Real PostgreSQL, manual clock.
 
-mod support;
+use crate::support;
 
 use std::net::IpAddr;
 use std::time::Duration;

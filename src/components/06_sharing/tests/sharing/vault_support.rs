@@ -6,8 +6,8 @@ use contracts::VaultRoots;
 use sc_db::Scope;
 use uuid::Uuid;
 
-use crate::content_support::Owner;
-use crate::harness::Harness;
+use crate::sharing::content_support::Owner;
+use crate::sharing::harness::Harness;
 
 impl Owner {
     /// Makes the empty folder `folder` the root of the owner's vault; returns the vault id.

@@ -6,8 +6,8 @@ use std::fs;
 
 use sunnycloud_data_server::CopySettings;
 
-use crate::copy_support::{Env, data, settings};
-use crate::support::{copy_all, copy_file, engine, flip, on_disk, self_check};
+use crate::repair::copy_support::{Env, data, settings};
+use crate::repair::support::{copy_all, copy_file, engine, flip, on_disk, self_check};
 
 #[tokio::test]
 async fn a_flipped_bit_in_a_copy_is_found_and_the_copy_is_fetched_again_from_the_main_server() {

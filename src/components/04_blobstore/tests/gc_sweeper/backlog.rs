@@ -6,8 +6,8 @@ use contracts::Due;
 use sc_clock::Timestamp;
 use sunnycloud_blobstore::GcStats;
 
-use crate::rows::START;
-use crate::support::{Counts, Scene, after, due_time, gc_config};
+use crate::gc_sweeper::rows::START;
+use crate::gc_sweeper::support::{Counts, Scene, after, due_time, gc_config};
 
 const SECOND: Duration = Duration::from_secs(1);
 

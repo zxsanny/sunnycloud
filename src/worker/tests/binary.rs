@@ -11,9 +11,8 @@ use support::{Running, TOKEN, TokenFile, busy_port, env_for, free_port, http_get
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
-mod api_support;
-mod slot_support;
-mod support;
+use crate::slot_support;
+use crate::support;
 
 /// What the worker's settings point at: two fake decoders on real sockets and two empty scratch volumes.
 /// The fakes run on a runtime of their own, so they answer while the test thread waits on the process.

@@ -29,11 +29,11 @@ use sunnycloud_transfer::{PgUploadService, TransferConfig, UploadPorts};
 use sunnycloud_tree::{PgTreeReader, PgTreeService};
 use uuid::Uuid;
 
-use crate::commit_ports::{CountingReader, PausingCommit};
-use crate::rig_config::{blob_config, tree_config};
-use crate::rig_wiring::{Site, Wiring, boundary};
-use crate::start_ports::{FaultyLedger, FaultyWriter};
-use crate::support::Fixture;
+use crate::transfer::commit_ports::{CountingReader, PausingCommit};
+use crate::transfer::rig_config::{blob_config, tree_config};
+use crate::transfer::rig_wiring::{Site, Wiring, boundary};
+use crate::transfer::start_ports::{FaultyLedger, FaultyWriter};
+use crate::transfer::support::Fixture;
 
 pub const MIB: i64 = 1 << 20;
 pub const GIB: i64 = 1 << 30;

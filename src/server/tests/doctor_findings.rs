@@ -1,7 +1,7 @@
 //! AZ-3809 and AZ-4022 against the real binary: configuration problems, a refused database role and the healthy
 //! stack are findings of `doctor`, never a crash and never a secret.
 
-mod root_support;
+use crate::root_support;
 
 use std::process::{Command, Stdio};
 

@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -48,3 +49,7 @@ tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 required-features = ["uniffi-cli"]
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

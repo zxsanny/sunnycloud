@@ -12,8 +12,8 @@ use media_api::{MediaAdminService, MediaHealth, Priority, WorkerJobsFacade};
 use media_shared::types as wire;
 use sqlx::Connection;
 
-use crate::accept_support::Accept;
-use crate::queue_support::{Queue, config};
+use crate::media::accept_support::Accept;
+use crate::media::queue_support::{Queue, config};
 
 const INTERVAL: Duration = Duration::from_secs(1);
 const WORKER: &str = "gpu-host-4711";

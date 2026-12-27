@@ -7,9 +7,11 @@ use std::sync::Arc;
 
 use sunnycloud_data_server::{CopyEngine, CopyPorts};
 
-use crate::copy_support::{Env, data, settings};
-use crate::link::FakeLink;
-use crate::support::{copy_file, damage_main, main_file, main_whole, on_disk, repair, self_check};
+use crate::repair::copy_support::{Env, data, settings};
+use crate::repair::link::FakeLink;
+use crate::repair::support::{
+    copy_file, damage_main, main_file, main_whole, on_disk, repair, self_check,
+};
 
 #[tokio::test]
 async fn a_copy_under_a_key_not_held_waits_for_key_and_is_offered_only_after_the_key_arrives() {

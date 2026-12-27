@@ -8,7 +8,7 @@ use contracts::{BlobError, HealthContributor, HealthStatus};
 use rustix::fs::statvfs;
 use sunnycloud_blobstore::{BlobHealth, BlobHealthContributor};
 
-use crate::support::Rig;
+use crate::maintenance::support::Rig;
 
 const MIB: u64 = 1 << 20;
 /// Free space other tests may add or take on the shared filesystem while the probes run (a CI run measured 3.3 MB).

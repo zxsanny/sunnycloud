@@ -2,7 +2,7 @@
 //! account can decide it. Another account gets the answer of an unknown code or id, even when both look the code
 //! up at the same time. Real PostgreSQL, manual clock.
 
-mod support;
+use crate::support;
 
 use contracts::{Decision, DeviceGrantError, DeviceGrantService};
 use sqlx::Connection;

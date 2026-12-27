@@ -1,6 +1,6 @@
 //! AZ-4735: an administrator sets, lists and removes the space limit of a server; nobody else can.
 
-mod support;
+use crate::support;
 
 use contracts::{Actor, AdminError, AdminService, PrincipalKind, Role, SpaceLimit};
 use support::harness::{Harness, admin_actor, principal};

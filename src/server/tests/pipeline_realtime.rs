@@ -3,10 +3,8 @@
 //! and store. The Origin rule, the caps, the resets, revocation, malformed input, SIGTERM, the timing limits and
 //! the owner-only preview push are `11_http_api`'s `it realtime` tests.
 
-mod pipeline_support;
-mod realtime_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::realtime_support;
 
 use std::time::Duration;
 

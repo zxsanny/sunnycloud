@@ -108,6 +108,8 @@ Tests: `tests/run-script-tests.sh` (run by `supply-chain`) runs the two kept tes
 
 Load-sensitive Rust tests (`check-coverage.sh` stops on any failed test): a test that asserts a wall-clock bound that is a documented requirement, or that measures the free bytes of a shared filesystem, runs with nothing else in `src/.config/nextest.toml` (`threads-required = "num-test-threads"`, as `volume_floor`, `writer_floor`, `image_bounds` and the container suite). A wait that only guards against a hang is a named constant far above a slow host (the test's `HANG_GUARD`), never the shared 5 s pool default; DB tests that alter cluster-wide roles take the setup lock `0x5cdb_0001` of `sc_testdb`. A host that other jobs load beyond what nextest controls (`uptime` above 10) can still fail a bound that is a requirement: run the gate on a quieter host and record the load.
 
+Rust integration tests (2026-12-28): a component's test files are modules of one test program, `tests/all.rs` (`autotests = false` in its `Cargo.toml`), because every program is linked on its own: 449 programs became 99, a build went from 27 GB to 11 GB. A new test file needs a `mod` line there; `check-test-programs.sh` (CI job `supply-chain`) fails without it. A test that measures its whole process keeps its own `[[test]]` entry. While you work, `scripts/dev/test-changed.sh` runs the tests of the changed packages and of those that depend on them; CI runs all.
+
 Advisory ignore format in `src/deny.toml`: `{ id = "RUSTSEC-YYYY-NNNN", reason = "added=YYYY-MM-DD; expires=YYYY-MM-DD; why=..." }`.
 
 ## `check-wasm-vectors.sh`: native, WASM and UniFFI give the same results

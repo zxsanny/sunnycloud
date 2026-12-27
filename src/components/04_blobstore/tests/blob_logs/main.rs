@@ -4,9 +4,7 @@
 //! does. This binary holds this one test and installs the capturing subscriber globally, because the group flush
 //! runs on a spawned task, which a scoped default of the test's thread would not see.
 
-#[allow(dead_code)]
-#[path = "../scrub/support.rs"]
-mod support;
+use crate::scrub::support;
 
 use std::fs;
 use std::io;

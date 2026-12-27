@@ -6,8 +6,8 @@ use contracts::{
 };
 use uuid::Uuid;
 
-use crate::publish_support::{SIZE, actor, existing, new_file};
-use crate::shared_support::{World, share};
+use crate::tree::publish_support::{SIZE, actor, existing, new_file};
+use crate::tree::shared_support::{World, share};
 
 const MEMBER_LABEL: &str = "Mia";
 
@@ -50,7 +50,7 @@ async fn author(world: &World, revision: Uuid) -> Option<Uuid> {
         .fetch_one(&mut admin)
         .await
         .expect("read the author");
-    crate::mutation_support::close(admin).await;
+    crate::tree::mutation_support::close(admin).await;
     author
 }
 

@@ -9,8 +9,8 @@ use sunnycloud_sharing::{PgShareGuard, PgUserShareService};
 use sunnycloud_tree::{PgSharedTree, PgTreeReader};
 use uuid::Uuid;
 
-use crate::content_support::Owner;
-use crate::harness::{Harness, account};
+use crate::sharing::content_support::Owner;
+use crate::sharing::harness::{Harness, account};
 
 pub struct World {
     pub harness: Harness,

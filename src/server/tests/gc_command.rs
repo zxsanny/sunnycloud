@@ -1,7 +1,7 @@
 //! AZ-3796 AC-7: `admin gc-run` on the real sweeper of the composition root over an empty queue.
 
-mod root_support;
-mod support;
+use crate::root_support;
+use crate::support;
 
 use std::sync::Arc;
 

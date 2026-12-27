@@ -2,8 +2,7 @@
 //! AZ-4401 AC-1, AC-2: the decoder's own wall answer wins; the wall watchdog trips only `decoder_cancel_grace` after
 //! the sent wall.
 
-mod api_support;
-mod slot_support;
+use crate::slot_support;
 
 use std::time::{Duration, Instant};
 

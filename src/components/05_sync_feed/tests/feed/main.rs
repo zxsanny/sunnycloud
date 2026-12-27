@@ -18,7 +18,7 @@ mod horizon;
 mod lifecycle;
 mod marker_double;
 mod migration;
-mod probe_clock;
+pub(crate) mod probe_clock;
 mod read;
 mod read_concurrency;
 mod read_support;

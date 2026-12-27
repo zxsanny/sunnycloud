@@ -4,7 +4,7 @@
 
 use sunnycloud_data_server::{CopySettings, SpaceGauge as _, StoredSpace};
 
-use crate::support::{Env, data, settings};
+use crate::copy::support::{Env, data, settings};
 
 const FILE: usize = 60_000;
 

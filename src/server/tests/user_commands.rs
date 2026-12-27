@@ -1,6 +1,6 @@
 //! AZ-3795: `admin user list`, `set-quota` and `delete` through the real handler with recording services.
 
-mod support;
+use crate::support;
 
 use std::sync::{Arc, Mutex};
 

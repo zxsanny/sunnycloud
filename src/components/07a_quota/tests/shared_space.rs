@@ -1,6 +1,6 @@
 //! AZ-4733: with no installation default, accounts without a limit of their own share the free space of the volume.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};

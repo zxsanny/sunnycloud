@@ -13,8 +13,8 @@ use sunnycloud_blobstore::BlobstoreConfig;
 use sunnycloud_testkit::StateGuard;
 use uuid::Uuid;
 
-use crate::start_support::{close, node};
-use crate::support::{Fixture, account};
+use crate::transfer::start_support::{close, node};
+use crate::transfer::support::{Fixture, account};
 
 /// What a wiring may use: the component pool, an owner connection it closes, the volume's 04 settings and the
 /// rig's clock.

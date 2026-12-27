@@ -18,9 +18,8 @@
 //! AC-3's collected case asserts the contract (`worker_job_protocol.md`: 404 `revision_obsolete`, then the job
 //! closed `obsolete`); a job keeps its row when its revision is collected (AZ-4332).
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::serve_support;
 
 use std::time::{Duration, Instant};
 

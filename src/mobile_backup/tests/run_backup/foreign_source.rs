@@ -12,8 +12,8 @@ use mobile_backup::{
 };
 use sync_core::{FileIdentity, FileSource, Foreign, ForeignFileSource, HostError};
 
-use crate::support::source::FakeSource;
-use crate::support::{Rig, ctx};
+use crate::run_backup::support::source::FakeSource;
+use crate::run_backup::support::{Rig, ctx};
 
 struct HostFile(Arc<dyn FileSource>);
 

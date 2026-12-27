@@ -1,7 +1,7 @@
 //! AC-6: only an admin session or the operator may administer users. AZ-4309 AC-1 (ST-07-1 through the trait):
 //! the four `AdminService` operations answer `Forbidden` to a user session and an admin device token.
 
-mod support;
+use crate::support;
 
 use contracts::{AccountState, Actor, AdminError, AdminService, Page, PrincipalKind, Role};
 use support::harness::{Harness, admin_actor, principal};

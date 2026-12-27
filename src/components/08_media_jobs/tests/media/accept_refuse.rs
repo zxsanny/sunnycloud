@@ -8,9 +8,9 @@ use media_shared::types::JobKind;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use crate::accept_doubles::CollectingTree;
-use crate::accept_support::{Accept, WORKER, body, meta, mp4, png, webp};
-use crate::queue_support::{LEASE, config};
+use crate::media::accept_doubles::CollectingTree;
+use crate::media::accept_support::{Accept, WORKER, body, meta, mp4, png, webp};
+use crate::media::queue_support::{LEASE, config};
 
 const CAP: u64 = 64 * 1024;
 

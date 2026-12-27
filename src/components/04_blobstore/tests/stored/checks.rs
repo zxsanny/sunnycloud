@@ -6,8 +6,8 @@ use std::os::unix::fs::MetadataExt;
 
 use contracts::{BlobRef, OfferOutcome, StoredBlobs as _, StoredCheck};
 
-use crate::kit::{data_server, folder_names, offer};
-use crate::support::{Rig, data};
+use crate::stored::kit::{data_server, folder_names, offer};
+use crate::stored::support::{Rig, data};
 
 /// 5 chunks; the last holds 4 Ki of plaintext.
 const SIZE: usize = 4 * 65_536 + 4096;

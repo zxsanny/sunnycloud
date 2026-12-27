@@ -1,7 +1,7 @@
 //! AC-1 (IT-01-11 request part, FT-P-66): a device authorization is issued and stored by hash only. Real
 //! PostgreSQL, manual clock.
 
-mod support;
+use crate::support;
 
 use std::collections::HashSet;
 use std::time::Duration;

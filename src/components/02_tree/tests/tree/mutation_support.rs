@@ -15,7 +15,7 @@ use sunnycloud_sync_feed::{InProcessNotifier, PgFeedStamp};
 use sunnycloud_tree::PgTreeService;
 use uuid::Uuid;
 
-use crate::support::{Fixture, account_with_root, node};
+use crate::tree::support::{Fixture, account_with_root, node};
 use sc_testdb::statements;
 use sunnycloud_testkit::StateGuard;
 
@@ -75,7 +75,7 @@ impl Tree {
         close(owner).await;
         let guard = Arc::new(StateGuard::default());
         let notifier = InProcessNotifier::new();
-        let blobstore = crate::lifecycle_support::config(&std::env::temp_dir());
+        let blobstore = crate::tree::lifecycle_support::config(&std::env::temp_dir());
         let queue = Arc::new(
             GcQueue::new(&blobstore, fixture.api.clone(), clock.clone()).expect("gc queue"),
         );

@@ -5,15 +5,11 @@
 //! away (AC-5), files in motion (AC-6) and a key not held (AC-7).
 
 mod away;
-#[allow(dead_code)]
-#[path = "../copy/support.rs"]
-mod copy_support;
+use crate::copy::support as copy_support;
 mod decision;
 mod in_motion;
 mod key;
-#[allow(dead_code)]
-#[path = "../copy/link.rs"]
-mod link;
+use crate::copy::link;
 mod main_repaired;
 mod offers;
 mod pieces;

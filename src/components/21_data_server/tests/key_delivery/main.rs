@@ -7,4 +7,4 @@ mod gate;
 mod receive;
 mod receiver_password;
 mod seal;
-mod support;
+pub(crate) mod support;

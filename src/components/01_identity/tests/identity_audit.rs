@@ -4,7 +4,7 @@
 //! an ERROR, while a session revocation (mandatory) fails and revokes nothing. Real PostgreSQL, manual clock,
 //! the in-process provider.
 
-mod support;
+use crate::support;
 
 use contracts::{
     Decision, DeviceGrantService, RevokeReason, SessionError, SessionService, SignInOutcome,

@@ -1,6 +1,6 @@
 //! AC-6: a one-time secret is printed once, on stdout only.
 
-mod support;
+use crate::support;
 
 use sunnycloud_server::{OneTimeSecret, Outcome};
 use support::{Harness, answer};

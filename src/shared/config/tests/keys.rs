@@ -1,7 +1,7 @@
 //! `load_keys`: a command binds only the keys it uses, so another command's missing or invalid setting never
 //! refuses it, while unknown variables and the wanted keys still do.
 
-mod common;
+use crate::common;
 
 use common::*;
 use sc_config::{

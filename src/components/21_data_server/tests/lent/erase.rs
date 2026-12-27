@@ -6,7 +6,7 @@ use contracts::{
 };
 use uuid::Uuid;
 
-use crate::support::{DAY, PLENTY, Site, data};
+use crate::lent::support::{DAY, PLENTY, Site, data};
 
 #[tokio::test]
 async fn a_deleted_accounts_copies_are_ordered_erased_at_once_also_during_a_stop() {

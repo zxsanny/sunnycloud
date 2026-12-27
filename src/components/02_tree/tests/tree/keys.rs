@@ -4,7 +4,7 @@
 use sqlx::{Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::support::{
+use crate::tree::support::{
     Fixture, RevisionRow, account_with_root, blob, file_with_revision, node, node_row, refusal,
     revision,
 };

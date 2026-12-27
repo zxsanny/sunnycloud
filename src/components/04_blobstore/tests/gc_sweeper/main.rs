@@ -2,12 +2,10 @@
 //! `BlobOwnerCleanup`. Time is the manual clock and the `now` handed to each cycle; no test sleeps or measures
 //! wall time. Interleavings are driven by barriers in the sweeper's test hook.
 
-#[allow(dead_code)]
-#[path = "../rows/support.rs"]
-mod rows;
+use crate::rows::support as rows;
 
 mod backlog;
 mod crash;
 mod lease;
 mod race;
-mod support;
+pub(crate) mod support;

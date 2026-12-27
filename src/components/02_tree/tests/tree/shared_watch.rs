@@ -8,10 +8,10 @@ use sunnycloud_sharing::PgShareGuard;
 use sunnycloud_tree::PgSharedTree;
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::publish_support::{actor, new_file};
-use crate::reader_support::{publish_file, reader};
-use crate::shared_support::{World, make, make_vault, share};
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{actor, new_file};
+use crate::tree::reader_support::{publish_file, reader};
+use crate::tree::shared_support::{World, make, make_vault, share};
 
 fn over(tree: &Tree) -> PgSharedTree {
     PgSharedTree::new(

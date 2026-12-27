@@ -4,7 +4,7 @@
 
 use contracts::{DataServerRunError, KeyDelivery, SealContext, SealedBundle};
 
-use crate::support::{DataServer, Env, KEY_ONE, KEY_TWO, OTHER_KEY};
+use crate::key_delivery::support::{DataServer, Env, KEY_ONE, KEY_TWO, OTHER_KEY};
 
 #[tokio::test]
 async fn an_older_version_is_rejected_and_changes_nothing() {

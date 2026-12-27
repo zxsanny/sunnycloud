@@ -14,8 +14,8 @@ use sunnycloud_blobstore::{
     BlobLayout, BlobstoreConfig, CHUNK_SIZE, FileBlobWriter, SyncBarrier, TAG_LEN,
 };
 
-use crate::kit::{BLOCK, block_of, commit, marked, read_all};
-use crate::support::Rig;
+use crate::security::kit::{BLOCK, block_of, commit, marked, read_all};
+use crate::security::support::Rig;
 
 const SIZE: usize = 2 * BLOCK + 1000;
 const INDEX: u32 = 1;

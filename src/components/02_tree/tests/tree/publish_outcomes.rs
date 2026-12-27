@@ -6,8 +6,10 @@ use contracts::{
 };
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::publish_support::{Call, SIZE, TestEffect, actor, effects, existing, hash_of, new_file};
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{
+    Call, SIZE, TestEffect, actor, effects, existing, hash_of, new_file,
+};
 
 fn published(result: PublishResult) -> Vec<EntryResult> {
     match result {
@@ -43,7 +45,7 @@ async fn current_revision(tree: &Tree, node: Uuid) -> Uuid {
         .fetch_one(&mut conn)
         .await
         .expect("read current revision");
-    crate::mutation_support::close(conn).await;
+    crate::tree::mutation_support::close(conn).await;
     current
 }
 

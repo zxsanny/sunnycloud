@@ -10,7 +10,7 @@ use sqlx::Connection;
 use uuid::Uuid;
 
 use crate::purge_support::probes::{deleted_audits, state};
-use crate::walk_support::{Answer, Walker};
+use crate::purger::walk_support::{Answer, Walker};
 
 /// Records each account it is asked about; fails every call when `fail`.
 struct Revoker {

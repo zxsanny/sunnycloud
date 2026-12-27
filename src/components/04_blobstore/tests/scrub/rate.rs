@@ -5,7 +5,7 @@ use contracts::{ScrubMode, Scrubber};
 use sc_clock::Clock;
 use uuid::Uuid;
 
-use crate::support::{Rig, run_to_done};
+use crate::scrub::support::{Rig, run_to_done};
 
 async fn set_scrubbed_ago(rig: &Rig, id: Uuid, ago_secs: u64) {
     let at = rig

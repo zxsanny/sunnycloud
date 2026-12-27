@@ -9,13 +9,13 @@ mod catch_up;
 mod cursor;
 mod kinds;
 #[allow(dead_code)]
-mod link;
+pub(crate) mod link;
 mod outages;
 mod several;
 mod source;
 mod sources;
 mod space;
-mod support;
+pub(crate) mod support;
 mod tally;
 mod verification;
 mod waiting_for_key;

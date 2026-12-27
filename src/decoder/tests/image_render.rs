@@ -1,6 +1,4 @@
-//! AZ-3857 through the real runner binary, the real protocol and the host's real libvips:
-//! the sniff, the header read, the two WebP sizes, the orientation and the typed failures.
-mod common;
+use crate::common;
 
 use std::path::Path;
 

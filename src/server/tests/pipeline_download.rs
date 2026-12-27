@@ -8,9 +8,7 @@
 //! test stack of E-31/c05; this suite runs the binary alone. AC-1 records the direct time to first byte of the
 //! 1 GiB read, the streaming the Caddy leg must preserve, but makes no claim about Caddy.
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
 
 use pipeline_support::Pipeline;
 use pipeline_support::download::GiantFile;

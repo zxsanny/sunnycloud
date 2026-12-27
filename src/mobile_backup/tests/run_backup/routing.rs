@@ -4,7 +4,7 @@ use mobile_backup::{BackupOutcome, Trigger};
 use serde_json::json;
 use sync_core::UploadState;
 
-use crate::support::{DEVICE, Rig};
+use crate::run_backup::support::{DEVICE, Rig};
 
 const BLOCK: usize = 2 * 1024 * 1024;
 

@@ -2,7 +2,7 @@
 //! own isolated process (see `token_store_support`). AC-1 and AC-2 of AZ-3908.
 #![cfg(target_os = "linux")]
 
-mod token_store_support;
+use crate::token_store_support;
 
 use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;

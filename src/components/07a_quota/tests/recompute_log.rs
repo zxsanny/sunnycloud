@@ -2,7 +2,7 @@
 //! finds none logs nothing. This binary holds this one test: the capturing subscriber is installed on the test's
 //! thread, and a scoped default races with the callsite interest cache when other tests run in parallel.
 
-mod support;
+use crate::support;
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};

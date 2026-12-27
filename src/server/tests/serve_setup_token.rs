@@ -2,8 +2,7 @@
 //! PostgreSQL 18: an install without accounts prints one setup token on stdout and stores only its hash; a restart
 //! replaces it; `--json` and an install with an account print none; no log line ever holds it.
 
-mod root_support;
-mod serve_support;
+use crate::serve_support;
 
 use std::time::Duration;
 

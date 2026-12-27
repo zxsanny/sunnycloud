@@ -1,7 +1,6 @@
 //! AZ-3874 AC-5: the worker families after a scripted run of the real slot loop.
 
-mod api_support;
-mod slot_support;
+use crate::slot_support;
 
 use media_shared::decoder_protocol::{DecodeError, LimitKind};
 use media_shared::types::JobKind;

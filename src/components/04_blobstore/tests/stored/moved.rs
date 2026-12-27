@@ -15,9 +15,9 @@ use sunnycloud_blobstore::{
 };
 use uuid::Uuid;
 
-use crate::kit::{main_server, offer, rig_config};
-use crate::moved_system_scope_repo::mark;
-use crate::support::{Rig, data};
+use crate::stored::kit::{main_server, offer, rig_config};
+use crate::stored::moved_system_scope_repo::mark;
+use crate::stored::support::{Rig, data};
 
 fn moved_files(rig: &Rig, stored: &FileStoredBlobs) -> MovedOutFiles {
     let space = Arc::new(BlobVolumeSpace::new(&rig_config(rig)));

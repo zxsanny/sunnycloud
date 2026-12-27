@@ -15,8 +15,8 @@ use sunnycloud_sharing::PgShareGuard;
 use sunnycloud_vault_service::{PgVaultService, VaultConfig};
 use uuid::Uuid;
 
-use crate::real_ports::body;
-use crate::real_support::Real;
+use crate::tree::real_ports::body;
+use crate::tree::real_support::Real;
 
 /// `max_vault_file_bytes` of the rig's 03 (`real_support::transfer_config`).
 pub const VAULT_LIMIT: u64 = 104_857_600;
@@ -169,7 +169,7 @@ impl Real {
             .fetch_one(&mut admin)
             .await
             .expect("read vault_id");
-        crate::mutation_support::close(admin).await;
+        crate::tree::mutation_support::close(admin).await;
         vault
     }
 
@@ -181,7 +181,7 @@ impl Real {
             .fetch_one(&mut admin)
             .await
             .expect("read parent_id");
-        crate::mutation_support::close(admin).await;
+        crate::tree::mutation_support::close(admin).await;
         parent
     }
 
@@ -195,7 +195,7 @@ impl Real {
         .fetch_all(&mut admin)
         .await
         .expect("read revisions");
-        crate::mutation_support::close(admin).await;
+        crate::tree::mutation_support::close(admin).await;
         rows.into_iter()
             .map(|(id, client_meta, blob_id)| StoredRevision {
                 id,

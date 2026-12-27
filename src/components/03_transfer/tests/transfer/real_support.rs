@@ -21,10 +21,10 @@ use sunnycloud_quota::{PgQuotaAdmin, QuotaConfig};
 use sunnycloud_sync_feed::PgFeedLifecycle;
 use sunnycloud_tree::PgTreeLifecycle;
 
-use crate::real_account_repo::create_account;
-use crate::rig_wiring::{Site, Wiring};
-use crate::start_support::{GIB, Rig, close, transfer_config};
-use crate::support::Fixture;
+use crate::transfer::real_account_repo::create_account;
+use crate::transfer::rig_wiring::{Site, Wiring};
+use crate::transfer::start_support::{GIB, Rig, close, transfer_config};
+use crate::transfer::support::Fixture;
 
 const DAY: Duration = Duration::from_secs(86_400);
 

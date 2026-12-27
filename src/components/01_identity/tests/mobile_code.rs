@@ -2,7 +2,7 @@
 //! callback returns a code stored only as a hash, the code exchanges once for a mobile session, and a reused,
 //! wrong-verifier, expired or unknown code all fail as `InvalidCode`. Real PostgreSQL, the manual clock.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;

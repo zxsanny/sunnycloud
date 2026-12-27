@@ -8,8 +8,8 @@ use contracts::{BlobError, StoredBlobs as _};
 use sunnycloud_blobstore::FileStoredBlobs;
 use uuid::Uuid;
 
-use crate::kit::{data_server, rig_config};
-use crate::support::{Rig, data};
+use crate::stored::kit::{data_server, rig_config};
+use crate::stored::support::{Rig, data};
 
 /// Pages of `size` from the start until a short page.
 async fn every_page(stored: &FileStoredBlobs, size: u32) -> Vec<Vec<Uuid>> {

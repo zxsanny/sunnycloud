@@ -3,7 +3,7 @@
 
 use contracts::BlobError;
 
-use crate::support::{MIB, Rig, consume, data, range};
+use crate::reader::support::{MIB, Rig, consume, data, range};
 
 const SEALED: u64 = 65_552;
 const SIZE: usize = 3 * MIB;

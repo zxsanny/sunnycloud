@@ -9,9 +9,9 @@ use contracts::{
 };
 use sc_error::ErrorCode;
 
-use crate::effect_support::{Job, current, jobs};
-use crate::publish_support::{Failing, actor, new_photo, tree_service};
-use crate::queue_support::{Queue, hash};
+use crate::media::effect_support::{Job, current, jobs};
+use crate::media::publish_support::{Failing, actor, new_photo, tree_service};
+use crate::media::queue_support::{Queue, hash};
 
 #[tokio::test]
 async fn an_entry_that_fails_after_the_media_effect_leaves_no_job_and_the_others_keep_theirs() {

@@ -11,9 +11,9 @@ use sc_ids::{BLOCK_SIZE, hash_block};
 use sunnycloud_blobstore::BlobHealth;
 use uuid::Uuid;
 
-use crate::put_support::content;
-use crate::rig_config::blob_config;
-use crate::start_support::{GIB, MIB, Rig, request, transfer_config};
+use crate::volume_floor::put_support::content;
+use crate::volume_floor::rig_config::blob_config;
+use crate::volume_floor::start_support::{GIB, MIB, Rig, request, transfer_config};
 
 /// Free bytes of the volume holding `dir`, read by 04's own health probe.
 async fn free_bytes(rig_db: &sc_db::Db, dir: &std::path::Path) -> u64 {
@@ -33,7 +33,7 @@ static VOLUME_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// A rig whose free-space floor leaves 1 GiB of the volume above it (the disk filler), with 04's production
 /// preallocation on.
 async fn filled_rig() -> (Rig, u64) {
-    let probe = crate::support::Fixture::new().await;
+    let probe = crate::volume_floor::support::Fixture::new().await;
     let floor = free_bytes(&probe.api, &std::env::temp_dir()).await - GIB as u64;
     probe.finish().await;
     (

@@ -9,9 +9,7 @@
 //! polls. `scrub run` is a separate process with no listener, so the CLI's outcome is its exit code, its counts, the
 //! audit log and the blob rows.
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
 
 use std::time::{Duration, Instant};
 

@@ -11,10 +11,10 @@ use std::time::Duration;
 use contracts::{PublicShareError, PublicShareService, ShareOpen};
 use sc_ratelimit::LimitId;
 
-use crate::corpora::{Guess, token_corpus};
-use crate::harness::Harness;
-use crate::link_factory::LinkFactory;
-use crate::visitor_support::VISITOR;
+use crate::share_security::corpora::{Guess, token_corpus};
+use crate::share_security::harness::Harness;
+use crate::share_security::link_factory::LinkFactory;
+use crate::share_security::visitor_support::VISITOR;
 
 const GUESSES: usize = 10_000;
 const MINUTE: Duration = Duration::from_secs(60);

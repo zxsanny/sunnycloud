@@ -6,7 +6,7 @@
 use contracts::{BlobError, BlobWriter};
 use uuid::Uuid;
 
-use crate::support::{
+use crate::writer::support::{
     MIB, Rig, Settings, created, data, decrypt, failing_after, stream_of, write_in_order,
 };
 

@@ -5,7 +5,7 @@ use media_api::{EnqueueOutcome, Priority};
 use media_shared::types::JobKind;
 use sc_db::{DbError, Scope};
 
-use crate::queue_support::Queue;
+use crate::media::queue_support::Queue;
 
 #[tokio::test]
 async fn the_same_spec_twice_is_one_job_and_another_params_version_is_a_second() {

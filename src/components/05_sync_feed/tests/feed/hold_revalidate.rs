@@ -6,7 +6,9 @@ use std::sync::atomic::Ordering;
 
 use contracts::{ChangeFeedError, PrincipalRevalidator, RevalidatorError, async_trait};
 
-use crate::hold_support::{Rig, Scripted, config, cursor, ms, outcome, principal, settle, valid};
+use crate::feed::hold_support::{
+    Rig, Scripted, config, cursor, ms, outcome, principal, settle, valid,
+};
 
 const AUTH_RECHECK_MS: u64 = 100;
 

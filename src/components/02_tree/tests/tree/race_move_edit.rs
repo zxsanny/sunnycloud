@@ -17,10 +17,10 @@ use tokio::sync::Barrier;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
-use crate::mutation_support::{Tree, close};
-use crate::publish_concurrency::reader;
-use crate::publish_support::{SIZE, actor, existing};
-use crate::support::{file_with_revision, node};
+use crate::tree::mutation_support::{Tree, close};
+use crate::tree::publish_concurrency::reader;
+use crate::tree::publish_support::{SIZE, actor, existing};
+use crate::tree::support::{file_with_revision, node};
 use sc_testdb::statements::StatementLog;
 
 const ITERATIONS: usize = 500;

@@ -1,7 +1,7 @@
 //! AC-4 and AC-6 of AZ-3967: `cancel()` stops everything within 1 s; a disabled account stops all work.
 
-mod request_support;
-mod support;
+use crate::request_support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

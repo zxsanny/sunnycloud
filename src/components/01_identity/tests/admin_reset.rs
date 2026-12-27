@@ -3,7 +3,7 @@
 //! only active admin may be reset, G-12-3), the refusals for an unknown or non-admin account, and the mandatory
 //! `admin reset` event, on PostgreSQL 18 with the real hooks of 02, 05 and 07a.
 
-mod support;
+use crate::support;
 
 use contracts::{
     Authenticator, AuthenticatorError, Credential, OperatorIdentityError, OperatorIdentityOps,

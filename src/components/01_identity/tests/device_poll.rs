@@ -1,7 +1,7 @@
 //! AC-2 and AC-76 (IT-01-11, FT-N-45, NFT-SEC-49): pending, too-fast and denied polls give nothing, and a
 //! device code exchanges for a token exactly once, under real parallel polls. Real PostgreSQL, manual clock.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;

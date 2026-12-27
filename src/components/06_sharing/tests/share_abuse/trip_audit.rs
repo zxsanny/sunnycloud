@@ -5,9 +5,9 @@
 use contracts::{PublicShareError, PublicShareService};
 use tracing::Level;
 
-use crate::logs::LogCapture;
-use crate::rig::{IP1, IP2, Rig, unknown};
-use crate::visitor_support::PASSWORD;
+use crate::share_abuse::logs::LogCapture;
+use crate::share_abuse::rig::{IP1, IP2, Rig, unknown};
+use crate::share_abuse::visitor_support::PASSWORD;
 
 const WRONG: &str = "a wrong guess";
 const TRIPPED: &str = "share abuse limit tripped";

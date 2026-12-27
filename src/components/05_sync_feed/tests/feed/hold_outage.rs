@@ -14,8 +14,8 @@ use sqlx::postgres::PgConnectOptions;
 use tokio::io::copy_bidirectional;
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::hold_support::{Rig, config, cursor, ms, outcome, principal, valid};
-use crate::support::Fixture;
+use crate::feed::hold_support::{Rig, config, cursor, ms, outcome, principal, valid};
+use crate::feed::support::Fixture;
 
 struct Forwarder {
     addr: SocketAddr,

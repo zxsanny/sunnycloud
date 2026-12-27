@@ -6,7 +6,7 @@ use media_api::Priority;
 use media_shared::types::{Disposition, FailResult, JobKind, Lane};
 use sc_observability::NoLabels;
 
-use crate::queue_support::{ATTEMPTS, BACKOFF, Queue, micros};
+use crate::media::queue_support::{ATTEMPTS, BACKOFF, Queue, micros};
 
 const MILLI: Duration = Duration::from_millis(1);
 

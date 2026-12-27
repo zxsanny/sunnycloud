@@ -4,7 +4,7 @@
 //! AC-3 disconnect deletes the token and revokes it once, a failed revoke still deletes it with a warning; AC-4
 //! `invalid_grant` gives "reconnect needed".
 
-mod support;
+use crate::support;
 
 use std::collections::HashMap;
 

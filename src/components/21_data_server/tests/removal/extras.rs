@@ -16,8 +16,8 @@ use sunnycloud_data_server::{
 };
 use uuid::Uuid;
 
-use crate::copy_support::{Env, settings};
-use crate::support::{DAY, Holds, Server, files};
+use crate::removal::copy_support::{Env, settings};
+use crate::removal::support::{DAY, Holds, Server, files};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_delay_of_six_days_is_refused_naming_the_floor() {

@@ -1,7 +1,7 @@
 //! AZ-3871 AC-1 (start-up gate) and AC-3 (reconnect order and backoff). The decoder is the real runner
 //! socket loop of the `decoder-runner` crate with a scripted handler, or a fake peer on a real socket.
 
-mod decoder_support;
+use crate::decoder_support;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

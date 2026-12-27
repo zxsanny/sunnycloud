@@ -1,7 +1,7 @@
 //! AC-4 readiness semantics, AC-5 liveness is shallow, AC-8 (the part this crate owns: serving the ops
 //! routes logs nothing at info), `/metrics` content type.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

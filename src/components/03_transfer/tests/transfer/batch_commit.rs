@@ -5,8 +5,8 @@ use contracts::{CommitServiceError, EntryError};
 use sc_observability::{BuildInfo, Metrics};
 use uuid::Uuid;
 
-use crate::batch_support::{batch, committed, entry, failures};
-use crate::start_support::{Rig, transfer_config};
+use crate::transfer::batch_support::{batch, committed, entry, failures};
+use crate::transfer::start_support::{Rig, transfer_config};
 
 #[tokio::test]
 async fn commit_batch_commits_498_of_500_with_two_typed_entry_errors_under_one_seq() {
@@ -217,7 +217,7 @@ async fn commit_batch_the_same_content_on_an_existing_file_is_no_change_and_leav
         .await
         .expect("first");
     let existing = committed(&first.per_entry[0]);
-    let again = crate::batch_support::StagedFile {
+    let again = crate::transfer::batch_support::StagedFile {
         key: Uuid::new_v4(),
         name: files[1].name.clone(),
         data: files[1].data.clone(),

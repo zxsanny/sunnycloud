@@ -10,8 +10,8 @@ use sc_ids::FileHash;
 use sqlx::{Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::queue_support::{Queue, config, hash};
-use crate::support::{DerivedRow, blob, derived};
+use crate::media::queue_support::{Queue, config, hash};
+use crate::media::support::{DerivedRow, blob, derived};
 
 pub const THRESHOLD: u64 = 5;
 pub const JPEG: Option<&str> = Some("image/jpeg");

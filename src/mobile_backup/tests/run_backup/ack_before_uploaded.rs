@@ -3,7 +3,7 @@
 
 use mobile_backup::{BackupOutcome, RunError, Trigger};
 
-use crate::support::Rig;
+use crate::run_backup::support::Rig;
 
 const BLOCK: usize = 2 * 1024 * 1024;
 

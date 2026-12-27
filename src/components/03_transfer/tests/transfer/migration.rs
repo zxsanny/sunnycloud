@@ -2,7 +2,9 @@
 
 use uuid::Uuid;
 
-use crate::support::{Fixture, Session, account, blob, insert_session, receipt, refusal, session};
+use crate::transfer::support::{
+    Fixture, Session, account, blob, insert_session, receipt, refusal, session,
+};
 
 const MIB: i64 = 1024 * 1024;
 

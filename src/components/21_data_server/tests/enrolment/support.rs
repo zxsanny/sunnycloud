@@ -18,7 +18,7 @@ use sunnycloud_data_server::{
 };
 use uuid::Uuid;
 
-pub use crate::kd::{DataServer, EPOCH, Env, Epoch};
+pub use crate::enrolment::kd::{DataServer, EPOCH, Env, Epoch};
 
 /// What the replication port was asked, in order.
 #[derive(Debug, Clone, PartialEq, Eq)]

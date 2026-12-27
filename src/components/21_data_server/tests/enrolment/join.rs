@@ -7,7 +7,7 @@ use contracts::{Actor, DataServerEnrolment, DataServerPublicKey, DataServerState
 use sc_ids::sha256_token;
 use sunnycloud_data_server::{DEFAULT_JOIN_CODE_TTL, JOIN_CODE_PREFIX, TOKEN_PREFIX};
 
-use crate::support::{Call, Env, Main, ROW_TEXT, audit_rows};
+use crate::enrolment::support::{Call, Env, Main, ROW_TEXT, audit_rows};
 
 const ENROLLED: &str = "SELECT count(*) FROM data_servers WHERE state = 'enrolled'";
 

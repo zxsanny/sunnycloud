@@ -7,7 +7,7 @@ use sqlx::Connection;
 use sunnycloud_sync_feed::PgFeedHorizon;
 use uuid::Uuid;
 
-use crate::stamp::{Stamped, account_with_nodes};
+use crate::feed::stamp::{Stamped, account_with_nodes};
 
 impl Stamped {
     async fn raise(&self, account: Uuid, seq: i64) -> Result<(), FeedHorizonError> {

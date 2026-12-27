@@ -3,9 +3,7 @@
 //! same as a volume with 100 MiB above its floor (no loop volume here). Its own binary, so no other test of the crate
 //! takes space from the scratch volume while the creations race.
 
-#[allow(dead_code)]
-#[path = "../writer/support.rs"]
-mod support;
+use crate::writer::support;
 
 use std::sync::Arc;
 use std::time::Duration;

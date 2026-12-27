@@ -4,8 +4,8 @@ use mobile_backup::Trigger;
 use sync_core::SyncError;
 use sync_core_proto::FileHash;
 
-use crate::support::Rig;
-use crate::support::api::hash_of;
+use crate::run_backup::support::Rig;
+use crate::run_backup::support::api::hash_of;
 
 fn uploaded_hashes(rig: &Rig) -> Vec<FileHash> {
     let mut hashes: Vec<FileHash> = rig

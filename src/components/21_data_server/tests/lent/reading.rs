@@ -14,7 +14,7 @@ use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;
 
-use crate::support::{Machine, Site, data};
+use crate::lent::support::{Machine, Site, data};
 
 /// Takes the program's connections one after another and hands their frames to the hub, as 11 does.
 async fn main_server(hub: Arc<LentReadingHub>, machine_id: Uuid) -> (String, JoinHandle<()>) {

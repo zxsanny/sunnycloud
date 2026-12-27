@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use mobile_backup::Trigger;
 use uuid::Uuid;
 
-use crate::support::Rig;
+use crate::run_backup::support::Rig;
 
 const BLOCK_PLUS_ONE: usize = 2 * 1024 * 1024 + 1;
 

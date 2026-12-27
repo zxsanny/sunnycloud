@@ -3,10 +3,9 @@
 //! socket gets none and stays open, and a demoted admin's socket is closed 4401 while their device token keeps
 //! working. The diff, the timed look, a failed look and the frame bytes are `11_http_api`'s `it realtime` tests.
 
-mod pipeline_support;
-mod realtime_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::realtime_support;
+use crate::serve_support;
 
 use std::time::{Duration, Instant};
 

@@ -1,7 +1,7 @@
 //! AZ-3807 AC-3 against the real binary: `doctor --pre-flight` runs the pre-flight checks without dialling the
 //! database, which here is a listener nobody should reach.
 
-mod config_support;
+use crate::config_support;
 
 use std::fs;
 use std::net::TcpListener;

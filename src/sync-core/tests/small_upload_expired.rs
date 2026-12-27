@@ -1,10 +1,8 @@
 //! A batch whose answer was lost and whose receipt has expired: the folder says what was committed
 //! (`client_protocol.md` 2.4), so nothing is sent twice.
 
-mod batch_support;
-mod connect_support;
-mod request_support;
-mod support;
+use crate::batch_support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;

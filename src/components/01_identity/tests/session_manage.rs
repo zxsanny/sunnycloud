@@ -1,7 +1,7 @@
 //! AC-5 to AC-7 of the session service (IT-01-2 rows, ST-01-1): revocation reaching `revalidate`, the account
 //! boundary of `list` and `revoke`, and the once-a-minute `last_seen_at` write. Real PostgreSQL, manual clock.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 use std::time::Duration;

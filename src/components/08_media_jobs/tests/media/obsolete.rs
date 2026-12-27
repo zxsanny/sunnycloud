@@ -8,10 +8,10 @@ use media_shared::types::{JobKind, Lane, SkipOutcome};
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::accept_support::{Accept, WORKER, meta, webp};
-use crate::maint_support::{rows_of, seed_jobs};
-use crate::queue_support::Queue;
-use crate::support::blob;
+use crate::media::accept_support::{Accept, WORKER, meta, webp};
+use crate::media::maint_support::{rows_of, seed_jobs};
+use crate::media::queue_support::Queue;
+use crate::media::support::blob;
 
 /// Removes the revision as the retention purge does.
 async fn collect(q: &Queue, revision: Uuid) {

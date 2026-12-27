@@ -2,8 +2,8 @@
 //! across a restart; with AC-6, account erasure during a stop. AC-4: a release on one data server. Keeping the files
 //! of a stop.
 
-use crate::copy_support::Env;
-use crate::support::{DAY, Server, files, mark_deleting, new_account, step, sweep};
+use crate::removal::copy_support::Env;
+use crate::removal::support::{DAY, Server, files, mark_deleting, new_account, step, sweep};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_stop_comes_at_the_threshold_only_without_derived_files_and_survives_a_restart() {

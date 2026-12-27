@@ -2,10 +2,9 @@
 //! one walk from the owner's grant to the end of the share, with the member's page following the folder. Every rule of
 //! access is proved by the component tests of 02, 03, 06 and 11.
 
-mod pipeline_support;
-mod realtime_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::realtime_support;
+use crate::serve_support;
 
 use pipeline_support::feed::split;
 use pipeline_support::{File, Pipeline, entries, json_type, staged_headers, uuid_of};

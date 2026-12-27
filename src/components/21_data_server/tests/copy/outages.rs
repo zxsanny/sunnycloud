@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use contracts::{DataServerRunError, Holder};
 
-use crate::link::Down;
-use crate::support::{Env, data, settings};
+use crate::copy::link::Down;
+use crate::copy::support::{Env, data, settings};
 
 #[tokio::test]
 async fn an_unreachable_main_server_is_retried_after_growing_pauses_and_nothing_held_is_removed() {

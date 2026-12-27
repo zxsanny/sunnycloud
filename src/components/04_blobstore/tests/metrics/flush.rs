@@ -3,8 +3,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::barrier::Rig;
-use crate::{registry, sample};
+use crate::metrics::barrier::Rig;
+use crate::metrics::{registry, sample};
 
 const COUNT: &str = "sunnycloud_block_fsync_duration_seconds_count";
 

@@ -2,7 +2,7 @@
 
 use contracts::{ByteRange, LentCopies, LentCopyError, LentFile, LentSpace, StorageLending};
 
-use crate::support::{DAY, PLENTY, Site, data};
+use crate::lent::support::{DAY, PLENTY, Site, data};
 
 #[tokio::test]
 async fn a_file_goes_to_two_people_as_stored_and_a_preview_to_nobody() {

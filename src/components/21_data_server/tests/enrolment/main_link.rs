@@ -13,7 +13,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
-use crate::support::{DataServer, Env};
+use crate::enrolment::support::{DataServer, Env};
 
 /// One request as the stub saw it.
 #[derive(Debug, Clone)]

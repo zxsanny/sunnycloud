@@ -1,9 +1,8 @@
 //! IT-09-15 in the slot loop: a runner that goes away while the slot is idle is noticed at the start of the next
 //! round, before any claim, and the slot reconnects and repeats `hello` and `self_check` first.
 
-mod api_support;
-mod decoder_support;
-mod slot_support;
+use crate::decoder_support;
+use crate::slot_support;
 
 use std::io::ErrorKind;
 use std::os::unix::net::UnixStream;

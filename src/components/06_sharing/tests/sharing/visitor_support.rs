@@ -12,8 +12,8 @@ use sqlx::{Connection, PgConnection};
 use sunnycloud_sharing::{PgShareService, SHARE_TOKEN_PREFIX};
 use uuid::Uuid;
 
-use crate::harness::Harness;
-use crate::owner_support::{account_with_root, node, purge, tombstone};
+use crate::sharing::harness::Harness;
+use crate::sharing::owner_support::{account_with_root, node, purge, tombstone};
 
 pub const VISITOR: IpAddr = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7));
 pub const HOUR: Duration = Duration::from_secs(3600);

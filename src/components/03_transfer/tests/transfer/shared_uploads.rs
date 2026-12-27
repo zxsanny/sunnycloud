@@ -14,11 +14,11 @@ use sunnycloud_transfer::TransferConfig;
 use sunnycloud_tree::PgTreeService;
 use uuid::Uuid;
 
-use crate::batch_support::{StagedFile, batch, committed, entry};
-use crate::commit_support::{commit_request, file_hash};
-use crate::put_support::content;
-use crate::shared_support::{Shared, share, uploads_of};
-use crate::start_support::{MIB, request, started, transfer_config};
+use crate::transfer::batch_support::{StagedFile, batch, committed, entry};
+use crate::transfer::commit_support::{commit_request, file_hash};
+use crate::transfer::put_support::content;
+use crate::transfer::shared_support::{Shared, share, uploads_of};
+use crate::transfer::start_support::{MIB, request, started, transfer_config};
 
 fn staged(key: Uuid, name: &str) -> StagedFile {
     StagedFile {
@@ -258,7 +258,7 @@ async fn a_shared_single_file_takes_new_content_and_no_other_file() {
 
     // Act
     let id = started(world.start(&scope, start(base, "edit")).await).upload_id;
-    let upload = crate::put_support::Upload {
+    let upload = crate::transfer::put_support::Upload {
         id,
         blob: world.rig.blob_of(id).await,
         data: b"second".to_vec(),
@@ -296,7 +296,7 @@ async fn a_save_after_a_conflict_on_a_shared_single_file_goes_to_that_file() {
             ..request(unknown, "f.txt", data.len().try_into().expect("size"), key)
         };
         let id = started(world.start(&scope, start).await).upload_id;
-        let upload = crate::put_support::Upload {
+        let upload = crate::transfer::put_support::Upload {
             id,
             blob: world.rig.blob_of(id).await,
             data: data.to_vec(),
@@ -401,8 +401,8 @@ async fn every_write(
 
 /// What Mia started: an upload with only its first block sent, one sent in full, and a staged file.
 struct UnderWay {
-    open: crate::put_support::Upload,
-    sent: crate::put_support::Upload,
+    open: crate::transfer::put_support::Upload,
+    sent: crate::transfer::put_support::Upload,
     staged: StagedFile,
 }
 

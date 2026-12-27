@@ -4,7 +4,7 @@
 
 use uuid::Uuid;
 
-use crate::rls::two_accounts;
+use crate::media::rls::two_accounts;
 
 #[tokio::test]
 async fn system_scope_reads_the_rows_of_every_account_in_all_three_tables() {

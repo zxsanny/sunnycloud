@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use mobile_backup::{BackupOutcome, SkipReason, Trigger};
 
-use crate::support::{Rig, ctx};
+use crate::run_backup::support::{Rig, ctx};
 
 fn rig_with_100_assets() -> Rig {
     let rig = Rig::new(8, 50);

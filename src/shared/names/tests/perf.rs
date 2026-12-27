@@ -1,5 +1,3 @@
-mod common;
-
 /// NFR: `validate_name` plus `name_key` under 5 microseconds for a typical name. Timing is only
 /// meaningful with optimisations, so the check runs in release test builds.
 #[cfg(not(debug_assertions))]

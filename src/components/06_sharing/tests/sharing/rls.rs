@@ -6,7 +6,7 @@ use sc_db::{DbError, RunError, Scope};
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::harness::{API, Harness, account_with_file, link};
+use crate::sharing::harness::{API, Harness, account_with_file, link};
 
 const REVOKED_AT_MICROS: i64 = 1_800_000_000_000_000;
 const READ: &str = "SELECT account_id FROM share_links ORDER BY token_hash";

@@ -1,6 +1,6 @@
 //! AZ-3807: `doctor` aggregation through the real handler with recording checks.
 
-mod support;
+use crate::support;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

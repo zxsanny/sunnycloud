@@ -3,7 +3,7 @@
 //! before `begin_deletion` while refusing every later one. Waiting is read from `pg_locks`. Real PostgreSQL;
 //! the transactions are held open on separate connections of the component's pool.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

@@ -1,9 +1,9 @@
 //! AZ-3797: `key-check`, `admin keycheck-init` and `admin rewrap` through the real handler with a scripted
 //! `MasterKeyring`.
 
-mod config_support;
-mod key_support;
-mod support;
+use crate::config_support;
+use crate::key_support;
+use crate::support;
 
 use std::fs;
 use std::sync::Arc;

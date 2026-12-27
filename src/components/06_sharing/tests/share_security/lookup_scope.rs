@@ -13,9 +13,9 @@ use sqlx::Connection;
 use sunnycloud_sharing::SHARE_TOKEN_PREFIX;
 use uuid::Uuid;
 
-use crate::harness::Harness;
-use crate::owner_support::account_with_root;
-use crate::visitor_support::{HOUR, VISITOR, named_file, presented};
+use crate::share_security::harness::Harness;
+use crate::share_security::owner_support::account_with_root;
+use crate::share_security::visitor_support::{HOUR, VISITOR, named_file, presented};
 
 const PROBER: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 88));
 

@@ -15,9 +15,8 @@
 //! marker is newer than the dump; then the database is wiped and the dump restored while `serve` is stopped. The
 //! device's pre-restore cursor is its head before that stop.
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::serve_support;
 
 use std::collections::BTreeSet;
 use std::fs;

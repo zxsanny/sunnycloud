@@ -1,7 +1,7 @@
 //! The duration ceilings of 01's keys are `sc_config`'s, bound in every environment (AZ-4431): the loader refuses
 //! the start naming the key, and `IdentityConfig::validate` has no ceiling check of its own.
 
-mod config_loader;
+use crate::config_loader;
 
 use config_loader::{refusal, sources};
 use sc_config::{Environment, KeyProblem, Reason};

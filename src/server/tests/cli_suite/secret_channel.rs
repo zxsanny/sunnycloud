@@ -2,7 +2,7 @@
 
 use sunnycloud_server::{OneTimeSecret, Outcome};
 
-use crate::common::words;
+use crate::cli_suite::common::words;
 use crate::support::{self, Harness, answer};
 
 const SECRET_COMMANDS: [(&str, &str); 4] = [

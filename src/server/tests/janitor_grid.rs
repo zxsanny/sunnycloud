@@ -2,7 +2,7 @@
 //! position, plus whole intervals). Janitors that share an interval never start at the same moment, a late
 //! wake-up does not move the later due moments, and a cycle far behind runs once and skips what it missed.
 
-mod janitor_support;
+use crate::janitor_support;
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -7,8 +7,8 @@ use std::os::unix::fs::symlink;
 use sunnycloud_blobstore::OrphanStats;
 use uuid::Uuid;
 
-use crate::rows::START;
-use crate::support::{AGE, Scene, blob_id};
+use crate::orphan_sweeper::rows::START;
+use crate::orphan_sweeper::support::{AGE, Scene, blob_id};
 
 fn parked(scene: &Scene, id: Uuid) -> std::path::PathBuf {
     let mut name = scene.path(id).into_os_string();

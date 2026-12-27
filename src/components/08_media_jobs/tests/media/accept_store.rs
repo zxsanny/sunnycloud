@@ -7,8 +7,8 @@ use contracts::{AcceptOutcome, DerivedKind, StreamError};
 use media_shared::types::JobKind;
 use tokio::sync::mpsc;
 
-use crate::accept_support::{Accept, Derived, WORKER, meta, mp4};
-use crate::blob_support::WEBP;
+use crate::media::accept_support::{Accept, Derived, WORKER, meta, mp4};
+use crate::media::blob_support::WEBP;
 
 #[tokio::test]
 async fn stills_and_transcode_outputs_are_stored_encrypted_and_close_their_jobs() {

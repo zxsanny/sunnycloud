@@ -1,8 +1,4 @@
-//! AZ-3859 through the real runner binary and the host's real ffmpeg and libvips: the offset of a
-//! job is ignored for an image, only a PNG the runner made reaches vips for a video poster, and
-//! the HLG poster is recorded (SDR tagged, SSIM against the harness chains, no pass criterion:
-//! the tolerance is the owner's open item G-10-6).
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::Path;

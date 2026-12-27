@@ -4,7 +4,7 @@
 use sc_ratelimit::{LimitId, Subject, Verdict};
 use uuid::Uuid;
 
-use crate::harness::Harness;
+use crate::sharing::harness::Harness;
 
 #[tokio::test]
 async fn each_harness_has_its_own_limiter_driven_by_its_own_manual_clock() {

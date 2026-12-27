@@ -1,6 +1,6 @@
 //! AC-1 and AC-2: every command of the contract parses; the old names and bad invocations are usage errors.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

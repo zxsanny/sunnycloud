@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -24,3 +25,7 @@ thiserror = { workspace = true }
 uuid = { workspace = true }
 # The replication password is wiped from memory when dropped.
 zeroize = { workspace = true }
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

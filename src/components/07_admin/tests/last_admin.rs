@@ -2,7 +2,7 @@
 //! deleted, by itself or by the operator; a disabled admin does not count. After a promotion the demotion
 //! passes. Real 01 and 07a on a real PostgreSQL.
 
-mod support;
+use crate::support;
 
 use contracts::{
     AccountDeletionService, AccountState, Actor, AdminError, AdminService, DeletionError,

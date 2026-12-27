@@ -8,9 +8,9 @@
 use contracts::{CommitServiceError, Committed, UploadError, UploadState};
 use uuid::Uuid;
 
-use crate::commit_support::commit_request;
-use crate::put_support::{Upload, content};
-use crate::start_support::{MIB, Rig};
+use crate::transfer::commit_support::commit_request;
+use crate::transfer::put_support::{Upload, content};
+use crate::transfer::start_support::{MIB, Rig};
 
 const LARGE: usize = 10 * MIB as usize;
 
@@ -40,7 +40,7 @@ impl Rig {
                 .fetch_all(&mut conn)
                 .await
                 .expect("revision blobs");
-        crate::start_support::close(conn).await;
+        crate::transfer::start_support::close(conn).await;
         let mut matching = 0;
         for (blob, size) in blobs {
             let len = usize::try_from(size).expect("size");

@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use contracts::{NodeKind, NodeView, TreeServiceError};
 use uuid::Uuid;
 
-use crate::mutation_support::{Tree, close, feed_row};
-use crate::support::{account_with_root, file_with_revision, node};
+use crate::tree::mutation_support::{Tree, close, feed_row};
+use crate::tree::support::{account_with_root, file_with_revision, node};
 
 /// `R/A/B/f.txt`: the ids of A, B and f, and the current revision of f.
 struct Sample {

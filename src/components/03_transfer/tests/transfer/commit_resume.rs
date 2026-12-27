@@ -4,10 +4,10 @@
 
 use contracts::StartUploadOutcome;
 
-use crate::commit_support::{commit_request, file_hash};
-use crate::put_support::bit;
-use crate::resume::send_lanes;
-use crate::start_support::{MIB, Rig, TTL, now, request, started, ticks_past_ttl};
+use crate::transfer::commit_support::{commit_request, file_hash};
+use crate::transfer::put_support::bit;
+use crate::transfer::resume::send_lanes;
+use crate::transfer::start_support::{MIB, Rig, TTL, now, request, started, ticks_past_ttl};
 
 const HUNDRED_MIB: usize = 100 * MIB as usize;
 /// AC-3 as changed 2026-11-11 (G-03-1, AZ-3731).

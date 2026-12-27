@@ -8,8 +8,8 @@ use sc_clock::Clock;
 use sc_db::Scope;
 use uuid::Uuid;
 
-use crate::kit::{second_account, store};
-use crate::support::{Rig, run_to_done};
+use crate::security::kit::{second_account, store};
+use crate::security::support::{Rig, run_to_done};
 
 struct Accounts {
     rig: Rig,

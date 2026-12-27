@@ -12,4 +12,4 @@ mod durable;
 mod layout;
 mod plan;
 mod reopen;
-mod support;
+pub(crate) mod support;

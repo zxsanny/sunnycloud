@@ -1,7 +1,7 @@
 //! AC-3 of the admin lifecycle: the batched view answers for 500 accounts, omits unknown ids and reads under
 //! the API role's row-level security. The one-statement half is in `views_statement_repo.rs`.
 
-mod support;
+use crate::support;
 
 use contracts::{QuotaAdmin, QuotaAdminError, QuotaView};
 use support::{GIB, Harness, Seeded, admin, initialized, seeded};

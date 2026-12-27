@@ -1,11 +1,8 @@
 //! AC-3 of AZ-3965: 410 `resync_required` and 422 `invalid_cursor` become `ResyncRequired`, and the host-side
 //! resync reads the head cursor before the first listing. A resync answer is not a failure to back off from.
 
-mod connect_support;
-mod feed_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::feed_support;
+use crate::support;
 
 use std::time::Instant;
 

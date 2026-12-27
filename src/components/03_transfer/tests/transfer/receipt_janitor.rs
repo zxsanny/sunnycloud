@@ -9,8 +9,8 @@ use sc_clock::Clock;
 use sunnycloud_transfer::{ReceiptJanitor, TransferConfig};
 use uuid::Uuid;
 
-use crate::batch_support::{batch, entry, failures};
-use crate::start_support::{Rig, transfer_config};
+use crate::transfer::batch_support::{batch, entry, failures};
+use crate::transfer::start_support::{Rig, transfer_config};
 
 const RECEIPT_TTL: Duration = Duration::from_secs(3600);
 

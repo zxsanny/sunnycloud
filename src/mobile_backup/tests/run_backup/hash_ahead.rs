@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use mobile_backup::{BackupOutcome, Trigger};
 use sync_core::UploadState;
 
-use crate::support::Rig;
+use crate::run_backup::support::Rig;
 
 const BLOCK: usize = 2 * 1024 * 1024;
 

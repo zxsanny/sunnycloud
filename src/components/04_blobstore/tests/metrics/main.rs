@@ -1,12 +1,8 @@
 //! Blob I/O metrics (AZ-3748): the four series in a real registry, fed by the real barrier, reader and health
 //! probe. Flush counts come from the `sync-hook` feature's own counter.
 
-#[allow(dead_code)]
-#[path = "../barrier/support.rs"]
-mod barrier;
-#[allow(dead_code)]
-#[path = "../scrub/support.rs"]
-mod support;
+use crate::barrier::support as barrier;
+use crate::scrub::support;
 
 mod flush;
 mod read;

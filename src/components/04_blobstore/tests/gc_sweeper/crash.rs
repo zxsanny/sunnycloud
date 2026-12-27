@@ -7,8 +7,10 @@ use contracts::Due;
 use sc_db::Scope;
 use uuid::Uuid;
 
-use crate::rows::START;
-use crate::support::{Counts, IDLE_IN_TRANSACTION, IdleInTransaction, Scene, after, gc_config};
+use crate::gc_sweeper::rows::START;
+use crate::gc_sweeper::support::{
+    Counts, IDLE_IN_TRANSACTION, IdleInTransaction, Scene, after, gc_config,
+};
 
 const SECOND: Duration = Duration::from_secs(1);
 const LEASE: Duration = Duration::from_secs(60);

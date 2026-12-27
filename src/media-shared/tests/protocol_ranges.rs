@@ -1,7 +1,7 @@
 //! AC-4, AC-5: the range table of the contract, field by field, and the limits that are
 //! accepted above the runner's ceilings.
 
-mod common;
+use crate::common;
 
 use common::*;
 use media_shared::decoder_protocol::ranges::{MAX_DURATION_MS, MAX_EDGE};

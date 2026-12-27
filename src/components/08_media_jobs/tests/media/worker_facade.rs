@@ -12,10 +12,10 @@ use contracts::{
 use media_api::{Priority, WorkerJobsFacade};
 use media_shared::types::JobKind as WireKind;
 
-use crate::accept_input::{content, hashes, new_at, publish, read_all};
-use crate::accept_support::{Accept, WORKER, body, meta, webp};
-use crate::publish_support::tree_service;
-use crate::queue_support::{BACKOFF, LEASE, hash};
+use crate::media::accept_input::{content, hashes, new_at, publish, read_all};
+use crate::media::accept_support::{Accept, WORKER, body, meta, webp};
+use crate::media::publish_support::tree_service;
+use crate::media::queue_support::{BACKOFF, LEASE, hash};
 
 const INTRUDER: &str = "w2";
 

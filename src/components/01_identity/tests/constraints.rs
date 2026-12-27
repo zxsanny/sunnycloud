@@ -2,7 +2,7 @@
 //! the constraint of that rule, as the schema owner (who bypasses row-level security, so only the constraint
 //! can refuse the row).
 
-mod support;
+use crate::support;
 
 use support::fixtures::{self, violation};
 use support::{Harness, START};

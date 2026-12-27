@@ -24,7 +24,7 @@ use tokio::sync::Semaphore;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::start_support::{GIB, Rig, transfer_config};
+use crate::transfer::start_support::{GIB, Rig, transfer_config};
 
 const ROOT: &str = "root-id";
 const PAGE: usize = 2;

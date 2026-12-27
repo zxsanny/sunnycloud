@@ -1,7 +1,4 @@
-//! AZ-3855 through the real runner binary: kill-all after every job, `work/` removed on every
-//! path, hostile-class outcomes end the runner after the typed reply, clean failures do not.
-//! `vips` is a stub that only creates hostile behaviour; everything else is real.
-mod common;
+use crate::common;
 
 use std::path::Path;
 use std::time::{Duration, Instant};

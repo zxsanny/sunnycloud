@@ -9,9 +9,9 @@ use media_shared::types::{Disposition, JobKind, Lane, SkipOutcome};
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::accept_support::Accept;
-use crate::maint_support::{derived_blobs, gc_rows, seed_derived, worker_seen};
-use crate::queue_support::{LEASE, Queue, config, micros};
+use crate::media::accept_support::Accept;
+use crate::media::maint_support::{derived_blobs, gc_rows, seed_derived, worker_seen};
+use crate::media::queue_support::{LEASE, Queue, config, micros};
 
 const SECOND: Duration = Duration::from_secs(1);
 

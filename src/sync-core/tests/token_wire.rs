@@ -1,10 +1,8 @@
 //! AC-1 of AZ-4236: the mobile code exchange and the refresh answers are decoded in the server's shape
 //! `{access_token, refresh_token, expires_in}` and the old shape is a protocol violation.
 
-mod auth_support;
-mod connect_support;
-mod request_support;
-mod support;
+use crate::auth_support;
+use crate::support;
 
 use std::time::Duration;
 

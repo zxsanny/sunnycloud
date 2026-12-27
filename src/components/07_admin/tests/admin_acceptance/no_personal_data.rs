@@ -11,8 +11,8 @@ use serde_json::Value;
 use sqlx::{Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::capture;
-use crate::ports::{Ports, live_session, principal};
+use crate::admin_acceptance::capture;
+use crate::admin_acceptance::ports::{Ports, live_session, principal};
 use crate::purge_support::probes::{deleted_audits, drain, rows_of, total};
 use crate::purge_support::seed;
 use crate::purge_support::world::PurgeWorld;

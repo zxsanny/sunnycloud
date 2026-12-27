@@ -2,7 +2,7 @@
 
 use mobile_backup::{BackupOutcome, Trigger};
 
-use crate::support::Rig;
+use crate::run_backup::support::Rig;
 
 const LARGE: usize = 2 * 1024 * 1024 + 1;
 const SMALL: usize = 1024;

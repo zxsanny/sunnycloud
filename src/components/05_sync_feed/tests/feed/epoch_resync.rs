@@ -7,9 +7,9 @@ use sc_clock::Timestamp;
 use sunnycloud_sync_feed::PgFeedReader;
 use uuid::Uuid;
 
-use crate::epoch_support::{Epochs, start_seconds};
-use crate::marker_double::MarkerDouble;
-use crate::read_support::feed_config;
+use crate::feed::epoch_support::{Epochs, start_seconds};
+use crate::feed::marker_double::MarkerDouble;
+use crate::feed::read_support::feed_config;
 
 const OLD_EPOCH: i64 = 7;
 

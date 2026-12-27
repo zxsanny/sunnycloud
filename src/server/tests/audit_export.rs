@@ -1,6 +1,6 @@
 //! AZ-3795 AC-5: `admin audit export --since` over the real audit reader and a real database, two pages.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;

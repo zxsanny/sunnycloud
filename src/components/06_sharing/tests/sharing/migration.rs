@@ -4,7 +4,7 @@
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::harness::{Harness, account_with_file, link, sqlstate};
+use crate::sharing::harness::{Harness, account_with_file, link, sqlstate};
 
 const UNIQUE_VIOLATION: &str = "23505";
 const CHECK_VIOLATION: &str = "23514";

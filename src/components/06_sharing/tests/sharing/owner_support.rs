@@ -5,7 +5,7 @@
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::harness::account;
+use crate::sharing::harness::account;
 
 /// The name every fixture file has; the audit test checks it never appears in an event.
 pub const FILE_NAME_PREFIX: &str = "holiday-photo";

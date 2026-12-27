@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use contracts::{CopySource as _, DataServerRunError, Holder};
 
-use crate::copy_support::{Env, data};
-use crate::link::Down;
-use crate::support::{
+use crate::repair::copy_support::{Env, data};
+use crate::repair::link::Down;
+use crate::repair::support::{
     copy_all, damage_main, engine, main_file, main_whole, marked, on_disk, repair,
 };
 

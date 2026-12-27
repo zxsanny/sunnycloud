@@ -4,7 +4,7 @@
 //! one `abuse_trip` event and one WARN line without the address, and other addresses are not limited. Real
 //! `AbuseLimiter` with windows scaled to milliseconds, real PostgreSQL, manual clock, the in-process provider.
 
-mod support;
+use crate::support;
 
 use std::net::IpAddr;
 use std::time::Duration;

@@ -3,7 +3,7 @@
 //! (owner decision 2026-11-13) and AC-4 (operator admin invite, no creator), with the real hooks of 02, 05 and
 //! 07a on PostgreSQL 18.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

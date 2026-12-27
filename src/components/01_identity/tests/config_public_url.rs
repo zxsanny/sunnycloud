@@ -1,6 +1,6 @@
 //! The public URL rule of 01 through the loader `serve` uses (moved from `sc_config`'s section, AZ-4419).
 
-mod config_loader;
+use crate::config_loader;
 
 use config_loader::{refusal, sources};
 use sc_config::{Environment, KeyProblem, Reason};

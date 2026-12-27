@@ -6,7 +6,9 @@ use std::time::Duration;
 use contracts::ChangeFeedError;
 use sunnycloud_sync_feed::PROPOSED_HOLD_RETRY_AFTER;
 
-use crate::hold_support::{Rig, config, cursor, eventually, outcome, principal, settle, valid};
+use crate::feed::hold_support::{
+    Rig, config, cursor, eventually, outcome, principal, settle, valid,
+};
 
 const WAIT: Duration = Duration::from_secs(300);
 

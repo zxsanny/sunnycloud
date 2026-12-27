@@ -2,9 +2,9 @@
 
 use contracts::{CopyAnswer, LentCopies, LentCopyError, LentFile, LentTally, StorageLending};
 
-use crate::support::{DAY, PLENTY, Site, data, digest};
+use crate::lent::support::{DAY, PLENTY, Site, data, digest};
 
-async fn one_copy(site: &Site) -> (crate::support::Machine, LentFile) {
+async fn one_copy(site: &Site) -> (crate::lent::support::Machine, LentFile) {
     let mut machine = site.machine().await;
     site.env.committed(&data(1, 150_000)).await;
     site.step().await;

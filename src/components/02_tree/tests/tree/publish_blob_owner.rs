@@ -5,8 +5,8 @@
 use contracts::{EntryFailure, EntryResult, PublishOutcome, PublishResult, TreeCommit};
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::publish_support::{actor, new_file};
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{actor, new_file};
 
 fn results(result: PublishResult) -> Vec<EntryResult> {
     match result {

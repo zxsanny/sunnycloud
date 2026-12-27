@@ -3,9 +3,8 @@
 //! share of commit-shaped transactions rolled back to a savepoint. Waves start on a barrier and the lock-wait
 //! bound is read from `pg_stat_activity`, so no assertion depends on wall time.
 
-mod support;
-#[path = "support/workload.rs"]
-mod workload;
+use crate::support;
+use crate::workload;
 
 use contracts::QuotaLedger;
 use sc_db::{DbError, Scope};

@@ -3,8 +3,8 @@
 use contracts::{BlobReader, ByteRange};
 use uuid::Uuid;
 
-use crate::support::Rig;
-use crate::{registry, sample};
+use crate::metrics::support::Rig;
+use crate::metrics::{registry, sample};
 
 const RANGE: &str = "sunnycloud_blob_read_duration_seconds_count{kind=\"range\"}";
 const STREAM: &str = "sunnycloud_blob_read_duration_seconds_count{kind=\"stream\"}";

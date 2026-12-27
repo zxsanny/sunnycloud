@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use contracts::{ScrubMode, Scrubber};
 
-use crate::support::{MIB, Rig, run_to_done};
+use crate::scrub::support::{MIB, Rig, run_to_done};
 
 const BLOBS: usize = 300;
 const BATCH: u32 = 32;

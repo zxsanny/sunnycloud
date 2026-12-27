@@ -10,9 +10,9 @@ use sqlx::{Connection, PgConnection};
 use sunnycloud_sharing::PgShareLifecycle;
 use uuid::Uuid;
 
-use crate::harness::{Harness, account, account_with_file, link};
-use crate::owner_support::{account_with_root, tombstone};
-use crate::visitor_support::{HOUR, VISITOR, named_file};
+use crate::sharing::harness::{Harness, account, account_with_file, link};
+use crate::sharing::owner_support::{account_with_root, tombstone};
+use crate::sharing::visitor_support::{HOUR, VISITOR, named_file};
 
 async fn links_of(conn: &mut PgConnection, account: Uuid) -> Vec<String> {
     sqlx::query_scalar(

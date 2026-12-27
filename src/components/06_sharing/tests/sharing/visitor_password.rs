@@ -14,10 +14,12 @@ use sc_config::Secret;
 use sunnycloud_sharing::{GRANT_KEY_KEY, PgShareService};
 use tokio::task::JoinSet;
 
-use crate::content_support::Owner;
-use crate::harness::{Harness, TEST_PHC_PREFIX};
-use crate::owner_support::password_hash_of;
-use crate::visitor_support::{HOUR, PASSWORD, VISITOR, malformed_tokens, presented, unknown_token};
+use crate::sharing::content_support::Owner;
+use crate::sharing::harness::{Harness, TEST_PHC_PREFIX};
+use crate::sharing::owner_support::password_hash_of;
+use crate::sharing::visitor_support::{
+    HOUR, PASSWORD, VISITOR, malformed_tokens, presented, unknown_token,
+};
 
 const UNICODE_PASSWORD: &str = "пароль-🔑-é-密码";
 /// An Argon2id cost that makes one check take milliseconds, so the 50 checks overlap.

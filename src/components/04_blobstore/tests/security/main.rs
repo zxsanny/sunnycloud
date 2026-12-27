@@ -3,9 +3,7 @@
 //!
 //! ST-04-1 scans a plain blob root here.
 
-#[allow(dead_code)]
-#[path = "../scrub/support.rs"]
-mod support;
+use crate::scrub::support;
 
 mod accounts;
 mod attacks;

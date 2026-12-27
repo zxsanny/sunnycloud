@@ -11,7 +11,7 @@ use sqlx::Connection;
 use sunnycloud_data_server::TOKEN_PREFIX;
 use uuid::Uuid;
 
-use crate::support::{Call, Env, Main, audit_rows};
+use crate::enrolment::support::{Call, Env, Main, audit_rows};
 
 async fn enrol(main: &Main, name: &str) -> Enrolled {
     let added = main

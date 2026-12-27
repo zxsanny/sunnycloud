@@ -4,7 +4,7 @@
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::support::{Fixture, account_with_feed, feed_row, sqlstate};
+use crate::feed::support::{Fixture, account_with_feed, feed_row, sqlstate};
 
 const FOREIGN_KEY_REFUSALS: [&str; 2] = ["23503", "23001"];
 

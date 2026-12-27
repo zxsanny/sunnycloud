@@ -12,8 +12,8 @@ use sc_testdb::statements::StatementLog;
 use sunnycloud_transfer::TransferConfig;
 use uuid::Uuid;
 
-use crate::put_support::content;
-use crate::start_support::{MIB, Rig, request, transfer_config};
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, Rig, request, transfer_config};
 
 const SESSIONS: usize = 30;
 const STAGED: usize = 200;

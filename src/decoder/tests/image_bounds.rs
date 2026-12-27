@@ -1,9 +1,4 @@
-//! AZ-3857 AC-2 through the real runner binary: an image over the pixel limit is refused from its
-//! header at once and without memory, one at the limit renders. Each time is the best of three
-//! fresh runners (a refusal ends the runner), measured by the client around the request, so a
-//! single slow scheduling slice on a shared machine cannot fail a bound; the memory is the
-//! resident size of the runner and of every process it started, sampled while the job runs.
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

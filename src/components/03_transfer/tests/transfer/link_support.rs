@@ -18,10 +18,10 @@ use sunnycloud_sharing::{PgShareService, PgUploadLinkGuard, ShareConfig};
 use sunnycloud_transfer::{PgLinkUploads, PgUploadLinkSessions, TransferConfig};
 use uuid::Uuid;
 
-use crate::batch_support::StagedFile;
-use crate::commit_support::{blocklist, commit_request};
-use crate::put_support::{Upload, body};
-use crate::start_support::{GIB, Rig, transfer_config};
+use crate::transfer::batch_support::StagedFile;
+use crate::transfer::commit_support::{blocklist, commit_request};
+use crate::transfer::put_support::{Upload, body};
+use crate::transfer::start_support::{GIB, Rig, transfer_config};
 
 pub const VISITOR: IpAddr = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 9));
 pub const DAY: Duration = Duration::from_secs(24 * 3600);
@@ -215,7 +215,7 @@ impl Inbox {
         .fetch_all(&mut conn)
         .await
         .expect("names");
-        crate::start_support::close(conn).await;
+        crate::transfer::start_support::close(conn).await;
         names
     }
 

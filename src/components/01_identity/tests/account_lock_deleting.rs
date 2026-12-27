@@ -3,7 +3,7 @@
 //! the claim is held, an insert that references the account on another connection does not wait. The listing
 //! carries `deletion_requested_at`. Real PostgreSQL, the manual clock.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

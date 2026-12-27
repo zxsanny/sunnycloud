@@ -10,7 +10,7 @@ use contracts::{
 use sunnycloud_data_server::LentSharedSpace;
 use uuid::Uuid;
 
-use crate::support::{DAY, Machine, PLENTY, Site, data};
+use crate::lent::support::{DAY, Machine, PLENTY, Site, data};
 
 const HOUR: Duration = Duration::from_secs(3600);
 const LOW: MainRoom = MainRoom {

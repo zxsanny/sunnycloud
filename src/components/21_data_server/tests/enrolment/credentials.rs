@@ -8,7 +8,7 @@ use std::sync::Arc;
 use contracts::{Actor, DataServerAuthenticator, DataServerEnrolment};
 use sunnycloud_data_server::DataServerCredentials;
 
-use crate::support::{DataServer, Env, Main};
+use crate::enrolment::support::{DataServer, Env, Main};
 
 fn mode(path: &std::path::Path) -> u32 {
     fs::metadata(path).expect("metadata").permissions().mode() & 0o777

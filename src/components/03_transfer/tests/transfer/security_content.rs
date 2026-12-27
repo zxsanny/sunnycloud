@@ -4,7 +4,7 @@
 
 use contracts::Disposition;
 
-use crate::start_support::Rig;
+use crate::transfer::start_support::Rig;
 
 /// DS-17 hostile files (`gen_hostile.py` shapes): html, svg with a script, xml, js, pdf, a GIF89a/HTML polyglot
 /// and an SVG with `onload`.

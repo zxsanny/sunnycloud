@@ -1,6 +1,6 @@
 //! AZ-3794: the identity operator commands through the real handler with recording owner ports.
 
-mod support;
+use crate::support;
 
 use std::sync::{Arc, Mutex};
 

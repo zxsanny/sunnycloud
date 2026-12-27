@@ -8,9 +8,9 @@ use contracts::{Janitor, UploadError};
 use sc_clock::Clock;
 use uuid::Uuid;
 
-use crate::janitor_support::short_config;
-use crate::put_support::content;
-use crate::start_support::{MIB, Rig, request, started, ticks_past_ttl};
+use crate::transfer::janitor_support::short_config;
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, Rig, request, started, ticks_past_ttl};
 
 const SESSION: usize = 3 * MIB as usize;
 

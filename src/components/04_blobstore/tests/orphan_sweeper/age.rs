@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use sunnycloud_blobstore::OrphanStats;
 
-use crate::rows::{DAY, START};
-use crate::support::{Scene, blob_id};
+use crate::orphan_sweeper::rows::{DAY, START};
+use crate::orphan_sweeper::support::{Scene, blob_id};
 
 const MILLI: Duration = Duration::from_millis(1);
 

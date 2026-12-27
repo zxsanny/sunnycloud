@@ -1,7 +1,6 @@
 //! AZ-3872 AC-2, AC-3, AC-7 and AC-8: the flow of each job kind against a scripted API and a fake decoder.
 
-mod api_support;
-mod slot_support;
+use crate::slot_support;
 
 use media_shared::decoder_protocol::Request;
 use media_shared::policy::{AudioPlan, Encoder, Plan};

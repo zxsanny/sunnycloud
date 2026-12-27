@@ -2,11 +2,6 @@
 //! (a per-thread default races with the callsite interest cache when tests run in parallel); each test reads the
 //! lines that carry its own account id.
 
-#[path = "../purge_support/mod.rs"]
-mod purge_support;
-#[path = "../support/mod.rs"]
-mod support;
-
 mod alert;
-mod capture;
+pub(crate) mod capture;
 mod resume;

@@ -1,12 +1,9 @@
 //! AC-4 and AC-5 of AZ-3962: retries carry the stored `client_key`, new content a new one; `NothingToSend`
 //! ends an upload with no block sent.
 
-mod connect_support;
-mod hash_support;
-mod request_support;
-mod support;
-mod tree_support;
-mod upload_support;
+use crate::hash_support;
+use crate::support;
+use crate::upload_support;
 
 use std::sync::{Arc, Mutex, PoisonError};
 

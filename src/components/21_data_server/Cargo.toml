@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -72,3 +73,7 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"
 # The log test installs the capturing subscriber of sc_observability on its thread.
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 uuid = { workspace = true, features = ["v4"] }
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

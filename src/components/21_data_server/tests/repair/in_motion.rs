@@ -4,9 +4,9 @@
 use contracts::{CopySource as _, GcReason, RepairIntakeError};
 use uuid::Uuid;
 
-use crate::copy_support::{Env, data};
-use crate::link::offer_all;
-use crate::support::{copy_all, copy_file, engine, flip, on_disk, self_check};
+use crate::repair::copy_support::{Env, data};
+use crate::repair::link::offer_all;
+use crate::repair::support::{copy_all, copy_file, engine, flip, on_disk, self_check};
 
 #[tokio::test]
 async fn uploads_and_collected_files_are_not_repair_needs_and_offers_for_them_are_refused() {

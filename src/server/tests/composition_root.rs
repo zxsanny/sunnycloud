@@ -1,7 +1,7 @@
 //! AZ-3789: the composition root built for `serve` against PostgreSQL 18 and a blob volume. AC-2 (the account
 //! hook list in its documented order, each entry the owner's own hook instance).
 
-mod root_support;
+use crate::root_support;
 
 use sunnycloud_server::root::{
     AccountHooks, DataServers, Feed, Media, Quota, Sharing, Transfer, Tree,

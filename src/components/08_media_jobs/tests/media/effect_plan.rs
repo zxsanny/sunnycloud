@@ -8,8 +8,10 @@ use media_shared::types::JobKind;
 use sc_db::Scope;
 use sqlx::{AssertSqlSafe, Connection};
 
-use crate::effect_support::{Content, JPEG, Job, MP4, configured, current, entry, jobs, run};
-use crate::queue_support::Queue;
+use crate::media::effect_support::{
+    Content, JPEG, Job, MP4, configured, current, entry, jobs, run,
+};
+use crate::media::queue_support::Queue;
 use sc_testdb::statements::StatementLog;
 
 #[tokio::test]

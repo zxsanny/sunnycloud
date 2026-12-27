@@ -34,11 +34,11 @@ use sunnycloud_transfer::{PgUploadService, TransferConfig, UploadPorts};
 use sunnycloud_tree::{PgTreeLifecycle, PgTreeReader, PgTreeService};
 use uuid::Uuid;
 
-use crate::maintenance_support;
-use crate::mutation_support::{DEFAULT_QUOTA, ProbeNotifier};
-use crate::real_account_repo::create_account;
-use crate::real_ports::{Faults, ObservedCommit, body};
-use crate::support::Fixture;
+use crate::tree::maintenance_support;
+use crate::tree::mutation_support::{DEFAULT_QUOTA, ProbeNotifier};
+use crate::tree::real_account_repo::create_account;
+use crate::tree::real_ports::{Faults, ObservedCommit, body};
+use crate::tree::support::Fixture;
 
 pub const DEVICE: &str = "laptop";
 const DAY: Duration = Duration::from_secs(86_400);
@@ -113,7 +113,7 @@ impl Real {
         fs::write(&key_file, [0x11u8; 32]).expect("key file");
         let blobstore = BlobstoreConfig {
             master_key_file: Secret::new(key_file.to_string_lossy().into_owned()),
-            ..crate::lifecycle_support::config(&volume)
+            ..crate::tree::lifecycle_support::config(&volume)
         };
         let audit = AuditWriter::new(api.clone(), dyn_clock.clone());
         // The keyring starts on an empty volume, before any `blobs` row exists.
@@ -353,7 +353,7 @@ impl Real {
         .fetch_one(&mut admin)
         .await
         .expect("rows of the account");
-        crate::mutation_support::close(admin).await;
+        crate::tree::mutation_support::close(admin).await;
         text
     }
 

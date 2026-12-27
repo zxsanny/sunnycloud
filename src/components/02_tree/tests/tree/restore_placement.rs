@@ -4,7 +4,7 @@
 use contracts::{Placement, RestoreError, TreeRestore as _};
 use uuid::Uuid;
 
-use crate::restore_support::{Restore, hours_ago, micros_after};
+use crate::tree::restore_support::{Restore, hours_ago, micros_after};
 
 #[tokio::test]
 async fn the_latest_revision_at_or_before_the_instant_is_chosen() {
@@ -13,7 +13,7 @@ async fn the_latest_revision_at_or_before_the_instant_is_chosen() {
     let file = rig.two_revisions(rig.tree.root, "a.txt").await;
     let blob3 = rig.blob_with_file().await;
     rig.publish_at(
-        crate::usage_support::edit_sized(file.node, Some(file.r2), blob3, 7),
+        crate::tree::usage_support::edit_sized(file.node, Some(file.r2), blob3, 7),
         hours_ago(1),
     )
     .await;

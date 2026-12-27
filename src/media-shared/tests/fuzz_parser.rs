@@ -8,7 +8,7 @@
 //!
 //! `UPDATE_CORPUS=1 cargo test -p media-shared --test fuzz_parser` rewrites the `valid_*` files.
 
-mod common;
+use crate::common;
 
 use common::*;
 use media_shared::decoder_protocol::{

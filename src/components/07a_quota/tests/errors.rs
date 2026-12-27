@@ -1,7 +1,7 @@
 //! AC-4: database failures raised inside the crate convert into the declared ledger errors, and no message
 //! holds SQL or constraint text.
 
-mod support;
+use crate::support;
 
 use contracts::QuotaLedgerError;
 use sc_db::{DbError, Scope};

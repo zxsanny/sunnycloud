@@ -7,8 +7,8 @@ use sc_names::{name_key, validate_name};
 use sunnycloud_tree::PgTreeReader;
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::reader_support::{DS02_ENTRIES, ds02, reader};
+use crate::tree::mutation_support::Tree;
+use crate::tree::reader_support::{DS02_ENTRIES, ds02, reader};
 
 /// Every page from the start, following `next` with the default limit.
 async fn all_pages(reader: &PgTreeReader, account: Uuid, folder: Uuid) -> Vec<ListingPage> {

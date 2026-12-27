@@ -1,6 +1,4 @@
-//! AZ-3858 and AZ-3859 through the real runner binary and the host's real ffmpeg and ffprobe:
-//! the video probe, the box scan and the poster frame at a requested time.
-mod common;
+use crate::common;
 
 use std::path::Path;
 

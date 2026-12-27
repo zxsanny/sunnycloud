@@ -2,8 +2,7 @@
 //! test: the capturing subscriber is installed on the test's thread, and a scoped default races with the callsite
 //! interest cache when other tests run in parallel.
 
-#[path = "feed/probe_clock.rs"]
-mod probe_clock;
+use crate::feed::probe_clock;
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};

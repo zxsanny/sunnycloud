@@ -4,7 +4,7 @@
 use contracts::{NodeView, TreeServiceError};
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
+use crate::tree::mutation_support::Tree;
 
 /// A folder created through the service, so its `seq` and `updated_at` are the service's own.
 async fn created(tree: &Tree, name: &str) -> NodeView {

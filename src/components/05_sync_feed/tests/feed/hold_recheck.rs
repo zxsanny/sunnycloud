@@ -6,7 +6,7 @@ use sc_observability::NoLabels;
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::hold_support::{Rig, config, cursor, ms, outcome, principal, valid};
+use crate::feed::hold_support::{Rig, config, cursor, ms, outcome, principal, valid};
 
 const SAFETY_MS: u64 = 200;
 

@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -59,3 +60,7 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # `test-util` gives the health tests a virtual clock.
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }
 uuid = { workspace = true, features = ["v4"] }
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

@@ -21,8 +21,8 @@ use sunnycloud_testkit::StateGuard;
 use sunnycloud_tree::PgTreeService;
 use uuid::Uuid;
 
-use crate::queue_support::Queue;
-use crate::support::{blob, load_settings};
+use crate::media::queue_support::Queue;
+use crate::media::support::{blob, load_settings};
 
 /// Large enough that the ledger never refuses in these tests.
 const DEFAULT_QUOTA: i64 = 1 << 40;

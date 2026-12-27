@@ -11,11 +11,11 @@ use sqlx::Connection;
 use sunnycloud_blobstore::blob_path;
 use uuid::Uuid;
 
-use crate::accept_input::{content, new_at, publish};
-use crate::accept_support::{Accept, WORKER, meta};
-use crate::blob_support::WEBP;
-use crate::publish_support::tree_service;
-use crate::queue_support::LEASE;
+use crate::media::accept_input::{content, new_at, publish};
+use crate::media::accept_support::{Accept, WORKER, meta};
+use crate::media::blob_support::WEBP;
+use crate::media::publish_support::tree_service;
+use crate::media::queue_support::LEASE;
 
 /// Bytes of `WEBP` sent before the second part of a two-part body.
 const FIRST_PART: usize = 12;

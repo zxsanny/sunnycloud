@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};

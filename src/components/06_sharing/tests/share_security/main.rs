@@ -12,21 +12,10 @@ mod corpora;
 mod cross_account;
 mod disclosure;
 mod enumeration;
-#[allow(dead_code, unused_imports)]
-#[path = "../sharing/harness.rs"]
-mod harness;
+use crate::sharing::harness;
 mod link_factory;
-#[allow(dead_code)]
-#[path = "../share_abuse/logs.rs"]
-mod logs;
+use crate::share_abuse::logs;
 mod lookup_scope;
-#[allow(dead_code)]
-#[path = "../sharing/owner_support.rs"]
-mod owner_support;
-#[allow(dead_code)]
-#[path = "../sharing/settings.rs"]
-mod settings;
+use crate::sharing::owner_support;
 mod token_strength;
-#[allow(dead_code)]
-#[path = "../sharing/visitor_support.rs"]
-mod visitor_support;
+use crate::sharing::visitor_support;

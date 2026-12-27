@@ -2,10 +2,8 @@
 //! The fake answers the server's documented lookup items (no `size`, decision D11), and an answer that names a
 //! hash its request did not hold, or repeats a revision, is refused (backlog `sync-lookup-answer-membership-check`).
 
-mod connect_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::support;
+use crate::tree_support;
 
 use serde_json::{Value, json};
 use support::{Answer, Route, Script};

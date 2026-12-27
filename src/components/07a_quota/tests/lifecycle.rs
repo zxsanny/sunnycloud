@@ -1,7 +1,7 @@
 //! AC-1 and AC-4 of the admin lifecycle: the row is created with the account in the caller's transaction and
 //! erased idempotently. Accounts are created through `initialize`, never by a direct insert.
 
-mod support;
+use crate::support;
 
 use contracts::{AccountLifecycleHook, LifecycleError, QuotaAdminError, QuotaView};
 use sc_db::{DbError, RunError, Scope};

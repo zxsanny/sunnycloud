@@ -2,7 +2,7 @@
 //! never both pass, at least one active admin always remains, and no lock conflict reaches the caller. Real
 //! 01 and 07a on a real PostgreSQL; a barrier releases both calls of a round together.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

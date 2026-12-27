@@ -5,9 +5,9 @@
 use contracts::{LiveFile, LiveFileLookup, NodeKind, NodeRef, NodeSelector, NodeState};
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::publish_support::SIZE;
-use crate::reader_support::{publish_file, reader};
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::SIZE;
+use crate::tree::reader_support::{publish_file, reader};
 
 #[tokio::test]
 async fn a_live_file_and_folder_are_found_and_tombstoned_purged_and_foreign_files_are_gone() {

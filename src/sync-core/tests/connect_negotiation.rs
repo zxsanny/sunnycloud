@@ -1,8 +1,7 @@
 //! AC-1 to AC-3 of AZ-3959: the scheme check before any socket, the negotiation table and hostile `ServerInfo` numbers.
 
-mod connect_support;
-mod request_support;
-mod support;
+use crate::connect_support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 

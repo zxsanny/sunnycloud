@@ -7,8 +7,8 @@ use std::time::Duration;
 use contracts::{DoctorCheck, DoctorContext, DoctorTag, FindingLevel};
 use sunnycloud_blobstore::{KeyDoctorCheck, RetentionCheck, VolumeCheck};
 
-use crate::fixture::{KEY_TWO, Rotated};
-use crate::support::{KEY, Rig};
+use crate::maintenance::fixture::{KEY_TWO, Rotated};
+use crate::maintenance::support::{KEY, Rig};
 
 const DAY: Duration = Duration::from_secs(86_400);
 

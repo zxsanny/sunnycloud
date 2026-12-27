@@ -6,8 +6,8 @@
 use contracts::{BatchEntry, BatchEntryResult, EntryError};
 use uuid::Uuid;
 
-use crate::real_ports::{Fault, file_hash, jpeg};
-use crate::real_support::Real;
+use crate::tree::real_ports::{Fault, file_hash, jpeg};
+use crate::tree::real_support::Real;
 use sc_testdb::statements::StatementLog;
 
 /// The tables only the 03 and 08 effects touch inside `publish`.

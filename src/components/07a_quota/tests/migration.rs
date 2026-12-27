@@ -1,7 +1,7 @@
 //! AC-1: the rules of the `quota` table (data_model 8.2): a negative counter and a quota row of an unknown or a
 //! deleted account are refused.
 
-mod support;
+use crate::support;
 
 use sqlx::Connection;
 use support::{Harness, account, insert_quota};

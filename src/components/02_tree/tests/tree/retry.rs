@@ -9,7 +9,7 @@ use sunnycloud_tree::{TreeError, run_retrying};
 use tokio::sync::Barrier;
 use uuid::Uuid;
 
-use crate::support::{Fixture, account};
+use crate::tree::support::{Fixture, account};
 
 async fn account_exists(fixture: &Fixture, id: Uuid) -> bool {
     let mut conn = fixture.owner_conn().await;

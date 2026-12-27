@@ -2,10 +2,6 @@
 //! unlock-failure report whose body carries a passphrase-shaped string and a 64-byte key-shaped value answers 204,
 //! its audit row holds ids and time only, and the body text is in no database row and no log line.
 
-mod root_support;
-mod serve_support;
-mod vault_support;
-
 #[cfg(feature = "vault")]
 mod v12 {
     use serde_json::json;

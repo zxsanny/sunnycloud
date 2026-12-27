@@ -11,10 +11,10 @@ use sqlx::Connection;
 use sunnycloud_blobstore::GcSweeper;
 use uuid::Uuid;
 
-use crate::accept_support::Accept;
-use crate::blob_support::WEBP;
-use crate::maint_support::{gc_rows, rows_of, seed_derived, seed_jobs};
-use crate::support::{DerivedRow, derived};
+use crate::media::accept_support::Accept;
+use crate::media::blob_support::WEBP;
+use crate::media::maint_support::{gc_rows, rows_of, seed_derived, seed_jobs};
+use crate::media::support::{DerivedRow, derived};
 
 const LIMIT: u32 = 50;
 

@@ -1,10 +1,8 @@
 //! `stage_small` as a public call of `SyncApi` (AZ-3963): one request per file, typed answer and errors.
 
-mod batch_support;
-mod connect_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::batch_support;
+use crate::support;
+use crate::tree_support;
 
 use batch_support::{RecordingSink, SpyStore, Timeline, files, id};
 use bytes::Bytes;

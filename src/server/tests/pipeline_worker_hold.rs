@@ -5,9 +5,8 @@
 //! is proven in the crate's unit tests (`test_hold/tests.rs`), with a short limit.
 #![cfg(feature = "test-clock")]
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::serve_support;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};

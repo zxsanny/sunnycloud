@@ -23,8 +23,8 @@ use sunnycloud_data_server::{
 };
 use uuid::Uuid;
 
-pub use crate::copy_support::{Env, data};
-use crate::link::read_all;
+pub use crate::lent::copy_support::{Env, data};
+use crate::lent::link::read_all;
 
 pub const DAY: Duration = Duration::from_secs(24 * 3600);
 pub const PLENTY: LentSpace = LentSpace {
@@ -198,7 +198,7 @@ impl Site {
     }
 
     pub async fn person(&self) -> Principal {
-        let account_id = crate::copy_support::account(&self.env.db).await;
+        let account_id = crate::lent::copy_support::account(&self.env.db).await;
         self.lending
             .allow(&Actor::Operator, account_id, true)
             .await

@@ -5,9 +5,7 @@
 //! default only in a release build: `cargo test --release -p sunnycloud-blobstore --test reader_gib`; a debug
 //! build runs it with `-- --ignored`.
 
-#[allow(dead_code)]
-#[path = "../reader/support.rs"]
-mod support;
+use crate::reader::support;
 
 use std::fs;
 

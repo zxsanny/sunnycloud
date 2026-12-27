@@ -14,7 +14,7 @@ use sc_observability::{HealthContributor, HealthStatus};
 use sunnycloud_data_server::{DataServerHealth, MainStatusBoard};
 use uuid::Uuid;
 
-use crate::support::{Env, contact};
+use crate::enrolment::support::{Env, contact};
 
 /// 2026-11-05T12:00:00Z, when the fixture rows were enrolled.
 const ENROLLED: Timestamp = Timestamp::from_unix_micros(1_793_880_000_000_000);

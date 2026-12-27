@@ -6,7 +6,7 @@ use sc_db::{DbError, RunError, Scope};
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::support::{
+use crate::tree::support::{
     API, Fixture, RevisionRow, account_with_root, blob, file_with_revision, node_row, revision,
 };
 

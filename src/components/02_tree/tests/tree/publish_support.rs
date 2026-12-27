@@ -14,7 +14,7 @@ use sc_ids::{FileHash, Hash32};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
+use crate::tree::mutation_support::Tree;
 use sc_testdb::statements;
 
 pub const SIZE: i64 = 100;
@@ -87,7 +87,7 @@ impl Tree {
         .execute(&mut admin)
         .await
         .expect("insert blobs");
-        crate::mutation_support::close(admin).await;
+        crate::tree::mutation_support::close(admin).await;
         ids
     }
 

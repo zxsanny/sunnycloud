@@ -8,9 +8,9 @@ use sc_clock::Clock;
 use sunnycloud_blobstore::{BlobInventory, OrphanSweeper};
 use uuid::Uuid;
 
-use crate::fixture::open_error;
-use crate::inventory::inventory;
-use crate::support::{Rig, run_to_done};
+use crate::maintenance::fixture::open_error;
+use crate::maintenance::inventory::inventory;
+use crate::maintenance::support::{Rig, run_to_done};
 
 async fn all_missing(inventory: &BlobInventory, rows: usize) -> Vec<Uuid> {
     let mut found = Vec::new();

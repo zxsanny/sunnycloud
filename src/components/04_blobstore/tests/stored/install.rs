@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use contracts::{BlobError, OfferOutcome, StoredBlobs as _};
 
-use crate::kit::{
+use crate::stored::kit::{
     body, cut_body, data_server, folder_names, main_server, offer, read_stored, stalled_body,
 };
-use crate::support::{MIB, Rig, consume, data};
+use crate::stored::support::{MIB, Rig, consume, data};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_offer_cut_on_the_way_leaves_nothing_that_counts() {

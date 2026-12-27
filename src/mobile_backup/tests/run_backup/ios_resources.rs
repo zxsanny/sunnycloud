@@ -5,7 +5,7 @@ use mobile_backup::{BackupOutcome, Trigger};
 use serde_json::Value;
 use sync_core::SyncError;
 
-use crate::support::Rig;
+use crate::run_backup::support::Rig;
 
 fn meta_of(rig: &Rig, name: &str) -> Value {
     let calls = rig.api.record();

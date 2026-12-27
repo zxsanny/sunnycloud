@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use sunnycloud_blobstore::BlobHealth;
 
-use crate::support::Rig;
-use crate::{registry, sample};
+use crate::metrics::support::Rig;
+use crate::metrics::{registry, sample};
 
 const MIB: u64 = 1 << 20;
 

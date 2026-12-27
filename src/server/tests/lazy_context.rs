@@ -1,6 +1,6 @@
 //! AC-7: services are built on first use, once per process.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

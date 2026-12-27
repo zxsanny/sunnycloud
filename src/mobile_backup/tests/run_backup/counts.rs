@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use mobile_backup::{BackupOutcome, BackupStatus, PauseReason, Trigger};
 
-use crate::support::Rig;
+use crate::run_backup::support::Rig;
 
 fn adds_up(status: &BackupStatus) -> bool {
     status.visible

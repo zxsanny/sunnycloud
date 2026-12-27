@@ -7,8 +7,8 @@ use std::time::Duration;
 use contracts::UploadError;
 use sc_ids::{FileHash, hash_block};
 
-use crate::put_support::{Upload, bit};
-use crate::start_support::{Rig, TTL, file, now, request, started};
+use crate::transfer::put_support::{Upload, bit};
+use crate::transfer::start_support::{Rig, TTL, file, now, request, started};
 
 const SIXTEEN_MIB: usize = 16 << 20;
 const QUICK: Duration = Duration::from_millis(100);
@@ -158,7 +158,7 @@ async fn put_block_never_writes_a_committed_row() {
         &FileHash::from_bytes([5; 32]),
     )
     .await;
-    crate::start_support::close(conn).await;
+    crate::transfer::start_support::close(conn).await;
     for index in 0..3 {
         rig.put(&upload, index)
             .await

@@ -1,6 +1,6 @@
 //! AC-5: an unknown account is `NotFound` and nothing is written.
 
-mod support;
+use crate::support;
 
 use contracts::{AccountState, AdminError, AdminService, Role};
 use support::harness::{Harness, admin_actor};

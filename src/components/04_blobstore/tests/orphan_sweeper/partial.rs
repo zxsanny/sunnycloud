@@ -1,7 +1,7 @@
 //! AC-3: a scan that is incomplete deletes nothing, even the orphans it found before it failed.
 
-use crate::rows::START;
-use crate::support::{AGE, Interference, Plan, Scene, blob_id, make_blocker};
+use crate::orphan_sweeper::rows::START;
+use crate::orphan_sweeper::support::{AGE, Interference, Plan, Scene, blob_id, make_blocker};
 
 #[tokio::test]
 async fn an_unreadable_prefix_directory_aborts_the_run_with_no_deletion() {

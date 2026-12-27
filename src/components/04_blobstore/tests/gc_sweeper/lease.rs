@@ -7,8 +7,8 @@ use contracts::{Due, Janitor};
 use sc_clock::CancellationToken;
 use sunnycloud_blobstore::GcStats;
 
-use crate::rows::START;
-use crate::support::{Scene, after, gc_config};
+use crate::gc_sweeper::rows::START;
+use crate::gc_sweeper::support::{Scene, after, gc_config};
 
 const SECOND: Duration = Duration::from_secs(1);
 const LEASE: Duration = Duration::from_secs(60);

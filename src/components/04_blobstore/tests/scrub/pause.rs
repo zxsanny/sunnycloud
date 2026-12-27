@@ -9,7 +9,7 @@ use contracts::{BlobReader as _, BlobWriter as _, ScrubMode, Scrubber};
 use sc_clock::Clock;
 use sunnycloud_blobstore::{FileBlobWriter, ScrubJanitor, SyncBarrier, SyncHook};
 
-use crate::support::{Rig, run_to_done};
+use crate::scrub::support::{Rig, run_to_done};
 
 const SETTLE: Duration = Duration::from_millis(250);
 

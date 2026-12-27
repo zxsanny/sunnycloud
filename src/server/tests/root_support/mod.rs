@@ -13,8 +13,7 @@ use sc_testdb::TestDb;
 use sunnycloud_server::root;
 use sunnycloud_server::{CliError, ConfigCheck, ContextBuilder, ServeSettings, ServiceContext};
 
-#[path = "../config_support/mod.rs"]
-mod config_support;
+use crate::config_support;
 
 pub use config_support::Setup;
 

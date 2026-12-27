@@ -4,7 +4,7 @@
 //! The system-scope half of AC-2 (system scope sees both rows) is in `rls/system_scope_repo.rs`, the only file of
 //! this crate on `scripts/ci/run-system-allowlist.txt`.
 
-mod support;
+use crate::support;
 #[path = "rls/system_scope_repo.rs"]
 mod system_scope_repo;
 

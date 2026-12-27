@@ -7,7 +7,7 @@ use contracts::{
 };
 use sc_ids::{TokenKind, new_token};
 
-use crate::support::{Env, Lending, set_state};
+use crate::lending::support::{Env, Lending, set_state};
 
 fn refused(result: &Result<StorageMachineIdentity, StorageMachineAuthError>) -> bool {
     matches!(result, Err(StorageMachineAuthError::Forbidden))

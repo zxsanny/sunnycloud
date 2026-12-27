@@ -4,7 +4,7 @@
 use contracts::{BlobRegistry, ReinstateOutcome};
 use sc_db::{RunError, Scope};
 
-use crate::support::{Rig, account, committed_blob};
+use crate::rows::support::{Rig, account, committed_blob};
 
 #[tokio::test]
 async fn through_the_port_a_blob_named_with_another_account_is_an_absent_row() {

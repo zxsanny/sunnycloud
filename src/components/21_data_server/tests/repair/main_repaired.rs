@@ -4,8 +4,8 @@
 
 use contracts::CopySource as _;
 
-use crate::copy_support::{Env, data};
-use crate::support::{
+use crate::repair::copy_support::{Env, data};
+use crate::repair::support::{
     copy_all, damage_main, engine, lose_main, main_file, main_whole, marked, on_disk, repair,
     repaired_rows,
 };

@@ -4,8 +4,8 @@
 
 use sunnycloud_blobstore::OrphanStats;
 
-use crate::rows::START;
-use crate::support::{AGE, Scene, Volume};
+use crate::orphan_sweeper::rows::START;
+use crate::orphan_sweeper::support::{AGE, Scene, Volume};
 
 #[tokio::test]
 async fn off_report_and_delete_modes_act_on_one_volume_as_specified_and_a_file_is_kept_whatever_its_row_state()
@@ -19,7 +19,7 @@ async fn off_report_and_delete_modes_act_on_one_volume_as_specified_and_a_file_i
     let states = ["uploading", "committed", "gc_pending"];
     let mut stateful = Vec::new();
     for (n, state) in (0u32..).zip(states) {
-        let id = crate::support::blob_id(9, n);
+        let id = crate::orphan_sweeper::support::blob_id(9, n);
         scene.insert_rows(&[id], state).await;
         scene.file_aged(id, START, 100 * AGE);
         stateful.push(id);

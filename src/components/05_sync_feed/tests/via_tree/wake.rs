@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use sc_clock::SystemClock;
 
-use crate::support::{Rig, new_file, published};
+use crate::via_tree::support::{Rig, new_file, published};
 
 const WAIT: Duration = Duration::from_millis(300);
 const WAKE_BOUND: Duration = Duration::from_millis(50);

@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use common::valid;
 use sc_names::{FsProfile, NameError, Portable, Reason, portable_check, split_path};

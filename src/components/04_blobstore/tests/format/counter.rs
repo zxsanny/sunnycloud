@@ -2,7 +2,7 @@
 
 use sunnycloud_blobstore::{BlobLayout, CHUNK_SIZE, COUNTER_LIMIT, FormatError};
 
-use crate::support::cipher;
+use crate::format::support::cipher;
 
 #[test]
 fn sealing_at_the_counter_limit_is_refused() {

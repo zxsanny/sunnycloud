@@ -5,7 +5,7 @@
 //! child process, serving a scripted 30 s job through the library loop with the same wiring
 //! as `main`. Built only with the `test-freeze` feature.
 #![cfg(feature = "test-freeze")]
-mod common;
+use crate::common;
 
 use std::io::Read;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -130,7 +130,7 @@ fn ac3_runner_aborts_within_the_watchdog_while_a_job_runs() {
     let scratch = dir.path().join("scratch");
     let job_dir = make_job(&scratch, "job", CONTROL_BYTES);
     let child = Command::new(std::env::current_exe().expect("test binary path"))
-        .args(["child_process_main", "--exact", "--nocapture"])
+        .args(["self_abort::child_process_main", "--exact", "--nocapture"])
         .env(CHILD_SOCKET, &socket)
         .env(CHILD_SCRATCH, &scratch)
         .stdout(Stdio::null())

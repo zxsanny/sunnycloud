@@ -2,7 +2,7 @@
 //! the sign-in state rules (AC-56), and the provider list with the setup state (AC-19). Real PostgreSQL, manual
 //! clock, the in-process provider as `github` and `oidc`.
 
-mod support;
+use crate::support;
 
 use contracts::{
     BrowserBinding, CallbackParams, Linked, Principal, PrincipalKind, ProviderInfo, SignInError,

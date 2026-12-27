@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use contracts::{DataServerRunError, KeyDelivery, KeyDeliveryError, SealedBundle};
 use uuid::Uuid;
 
-use crate::support::{
+use crate::key_delivery::support::{
     DB_CERTIFICATE, DataServer, Env, KEY_ONE, KEY_TWO, NEXT_DB_CERTIFICATE, same_password,
 };
 

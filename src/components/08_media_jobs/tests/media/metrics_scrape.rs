@@ -8,8 +8,8 @@ use media_api::{MediaAdminService, Priority};
 use media_shared::types::{Disposition, JobKind, Lane};
 use sc_observability::NoLabels;
 
-use crate::accept_support::{Accept, WORKER};
-use crate::blob_support::WEBP;
+use crate::media::accept_support::{Accept, WORKER};
+use crate::media::blob_support::WEBP;
 
 /// The value of the sample `series` (name and labels exactly as rendered), if the scrape has it.
 fn sample(scrape: &str, series: &str) -> Option<f64> {

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use contracts::{BlobError, BlobWriter};
 
-use crate::support::{MIB, Rig, block_bytes, created, decrypt};
+use crate::writer::support::{MIB, Rig, block_bytes, created, decrypt};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn await_durable_does_not_return_before_a_blocked_sync_ends() {

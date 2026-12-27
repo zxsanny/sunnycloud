@@ -1,6 +1,6 @@
 //! AC-3 and AC-4: one exit-code mapping and one JSON object.
 
-mod support;
+use crate::support;
 
 use sc_config::ConfigError;
 use sc_error::{BusinessError, BusinessParams, CorrelationId, DomainError, ErrorCode};

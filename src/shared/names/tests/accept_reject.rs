@@ -1,5 +1,3 @@
-mod common;
-
 use sc_names::{MAX_NAME_BYTES, NameError, validate_name};
 
 #[test]

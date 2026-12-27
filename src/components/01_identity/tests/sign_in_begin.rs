@@ -2,7 +2,7 @@
 //! redirect URI from `public_url`, and stores only the hash of the state. Real PostgreSQL, the manual clock and a
 //! real provider on a local port.
 
-mod support;
+use crate::support;
 
 use contracts::{ClientKind, SignInError};
 use reqwest::Url;

@@ -1,9 +1,4 @@
-//! Safe open of `job_dir` and `in/source` through the socket loop (IT-10-17, AC-25): each hostile
-//! input is answered `Corrupt` within a second, the handler never runs for it, and a valid
-//! control job runs after each. The character device case has no job-level test because
-//! creating a device node needs a privilege; the unit test in `safe_open.rs` opens the real
-//! `/dev/null` through the same walk.
-mod common;
+use crate::common;
 
 use std::fs;
 use std::os::unix::fs::symlink;

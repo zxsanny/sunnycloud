@@ -13,10 +13,10 @@ use sunnycloud_testkit::{envelope, sealed_name, sealed_name_v1};
 use sunnycloud_tree::PgTreeRestore;
 use uuid::Uuid;
 
-use crate::real_ports::jpeg;
-use crate::real_support::Real;
-use crate::restore_support::RETENTION;
-use crate::support::START;
+use crate::tree::real_ports::jpeg;
+use crate::tree::real_support::Real;
+use crate::tree::restore_support::RETENTION;
+use crate::tree::support::START;
 
 impl Real {
     async fn batch_entry(
@@ -45,7 +45,7 @@ impl Real {
             .fetch_one(&mut admin)
             .await
             .expect("read name");
-        crate::mutation_support::close(admin).await;
+        crate::tree::mutation_support::close(admin).await;
         name
     }
 }
@@ -198,7 +198,7 @@ async fn an_encrypted_file_is_copied_on_conflict_moved_renamed_and_restored() {
     real.commit_to(root, &name, &jpeg("two"), base, Some(&meta))
         .await;
     let registry = BlobRegistry::new(
-        &crate::lifecycle_support::config(&real.dir.join("volume")),
+        &crate::tree::lifecycle_support::config(&real.dir.join("volume")),
         sc_testdb::clock_at_start(),
     )
     .expect("registry");

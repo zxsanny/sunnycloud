@@ -9,9 +9,9 @@ use contracts::{
 };
 use sc_observability::{BuildInfo, Metrics};
 
-use crate::download_support::{drain, from, quoted, ranged, read_all};
-use crate::put_support::content;
-use crate::start_support::{MIB, Rig};
+use crate::transfer::download_support::{drain, from, quoted, ranged, read_all};
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, Rig};
 
 const SIZE: usize = 5 * MIB as usize;
 

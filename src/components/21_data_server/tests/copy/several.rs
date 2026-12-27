@@ -4,8 +4,8 @@
 use contracts::CopySource as _;
 use sunnycloud_data_server::CopySettings;
 
-use crate::link::Down;
-use crate::support::{Env, data, settings};
+use crate::copy::link::Down;
+use crate::copy::support::{Env, data, settings};
 
 #[tokio::test]
 async fn one_data_server_full_off_or_revoked_leaves_the_other_copying() {

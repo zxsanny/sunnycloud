@@ -11,8 +11,8 @@ use contracts::{
 };
 use sc_db::Scope;
 
-use crate::kit::{folder_names, main_server, offer};
-use crate::support::{MIB, Rig, data};
+use crate::stored::kit::{folder_names, main_server, offer};
+use crate::stored::support::{MIB, Rig, data};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_being_uploaded_is_never_reported_as_damaged() {

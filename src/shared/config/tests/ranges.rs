@@ -1,7 +1,7 @@
 //! AZ-4424: the worker timer keys that the supervisor adds to a clock reading have bounded ranges.
 //! AZ-4439: the decoder limit keys (cpu, memory, output) have a floor of 1 in every environment.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

@@ -13,10 +13,10 @@ use sunnycloud_transfer::{PgSharedUploads, TransferConfig};
 use sunnycloud_tree::PgSharedTree;
 use uuid::Uuid;
 
-use crate::batch_support::StagedFile;
-use crate::commit_support::commit_request;
-use crate::put_support::{Upload, body};
-use crate::start_support::{Rig, request, started, transfer_config};
+use crate::transfer::batch_support::StagedFile;
+use crate::transfer::commit_support::commit_request;
+use crate::transfer::put_support::{Upload, body};
+use crate::transfer::start_support::{Rig, request, started, transfer_config};
 
 pub struct Shared {
     pub rig: Rig,
@@ -161,7 +161,7 @@ impl Shared {
         .fetch_one(&mut conn)
         .await
         .expect("current revision");
-        crate::start_support::close(conn).await;
+        crate::transfer::start_support::close(conn).await;
         row
     }
 

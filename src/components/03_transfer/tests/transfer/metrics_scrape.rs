@@ -9,10 +9,10 @@ use contracts::UploadError;
 use sc_observability::{BuildInfo, Metrics};
 use uuid::Uuid;
 
-use crate::batch_support::{batch, entry};
-use crate::download_support::read_all;
-use crate::put_support::content;
-use crate::start_support::{GIB, MIB, Rig, request, started};
+use crate::transfer::batch_support::{batch, entry};
+use crate::transfer::download_support::read_all;
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{GIB, MIB, Rig, request, started};
 
 /// Every exported name carries this prefix (`observability.md`); the table below names the families without it.
 const PREFIX: &str = "sunnycloud_";

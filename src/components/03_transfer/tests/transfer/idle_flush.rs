@@ -10,9 +10,9 @@ use sc_clock::Clock;
 use sc_observability::{BuildInfo, Metrics};
 use sunnycloud_transfer::IdleFlush;
 
-use crate::janitor_support::short_config;
-use crate::put_support::{NINE_MIB, bit};
-use crate::start_support::Rig;
+use crate::transfer::janitor_support::short_config;
+use crate::transfer::put_support::{NINE_MIB, bit};
+use crate::transfer::start_support::Rig;
 
 fn metrics() -> Metrics {
     Metrics::new(BuildInfo {
@@ -65,7 +65,7 @@ async fn idle_flush_checkpoints_and_evicts_only_the_idle_sessions() {
     let rolled = rig
         .clock
         .now_utc()
-        .checked_add(crate::janitor_support::SHORT_TTL)
+        .checked_add(crate::transfer::janitor_support::SHORT_TTL)
         .expect("expiry");
     assert_eq!(idle_row.2, rolled.as_unix_micros());
     assert_eq!(busy_row, busy_before, "the busy session's row is untouched");

@@ -7,7 +7,7 @@ use contracts::{Actor, KeyDelivery, KeyDeliveryError, Principal, PrincipalKind, 
 use sunnycloud_data_server::{RotationGateError, check_current_key};
 use uuid::Uuid;
 
-use crate::support::{EPOCH, Env, KEY_ONE, KEY_TWO};
+use crate::key_delivery::support::{EPOCH, Env, KEY_ONE, KEY_TWO};
 
 const PUBLIC: [u8; 1216] = [7; 1216];
 const OVERRIDE_ROWS: &str = "SELECT count(*) FROM audit_log WHERE event = 'admin_action' \

@@ -7,7 +7,7 @@ use std::os::unix::fs::FileExt;
 use contracts::{BlobError, StreamError};
 use uuid::Uuid;
 
-use crate::support::{MIB, Rig, consume, data};
+use crate::reader::support::{MIB, Rig, consume, data};
 
 const CHUNK: usize = 65_536;
 

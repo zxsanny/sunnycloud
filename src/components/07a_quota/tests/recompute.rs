@@ -1,7 +1,7 @@
 //! AC-1, AC-2 and AC-74 of the quota recompute: drift of both counters against the supplied truth, reported
 //! without change or repaired on request. The log half of AC-1 is in `recompute_log.rs`.
 
-mod support;
+use crate::support;
 
 use contracts::{Drift, QuotaAdmin, QuotaAdminError};
 use sc_db::DbError;

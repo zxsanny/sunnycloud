@@ -1,9 +1,9 @@
 //! The explicit windows and the idle keep-alive of AZ-3959 (13 §3 transport), read off the wire: a raw HTTP/2 peer
 //! records the client's SETTINGS, connection WINDOW_UPDATE and PING frames.
 
-mod connect_support;
-mod request_support;
-mod support;
+use crate::connect_support;
+use crate::request_support;
+use crate::support;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;

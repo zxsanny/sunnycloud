@@ -17,10 +17,10 @@ use sunnycloud_testkit::{envelope, sealed_name};
 use sunnycloud_tree::PgSharedTree;
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::publish_support::{actor, existing, new_file};
-use crate::reader_support::{publish_file, reader};
-use crate::revision_support::device_meta;
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{actor, existing, new_file};
+use crate::tree::reader_support::{publish_file, reader};
+use crate::tree::revision_support::device_meta;
 
 pub struct World {
     pub tree: Tree,

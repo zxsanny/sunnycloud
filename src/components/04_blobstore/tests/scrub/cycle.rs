@@ -7,7 +7,7 @@ use contracts::{Janitor, ScrubMode, Scrubber};
 use sc_clock::Clock;
 use sunnycloud_blobstore::ScrubJanitor;
 
-use crate::support::Rig;
+use crate::scrub::support::Rig;
 
 const BLOBS: usize = 7;
 

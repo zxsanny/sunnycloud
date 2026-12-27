@@ -12,11 +12,11 @@ use sunnycloud_transfer::SessionReaper;
 use sunnycloud_tree::PgTreeReader;
 use uuid::Uuid;
 
-use crate::commit_support::commit_request;
-use crate::janitor_support::short_config;
-use crate::put_support::{Upload, content};
-use crate::rig_config::tree_config;
-use crate::start_support::{GIB, MIB, Rig};
+use crate::transfer::commit_support::commit_request;
+use crate::transfer::janitor_support::short_config;
+use crate::transfer::put_support::{Upload, content};
+use crate::transfer::rig_config::tree_config;
+use crate::transfer::start_support::{GIB, MIB, Rig};
 
 const ROUNDS: u64 = 60;
 

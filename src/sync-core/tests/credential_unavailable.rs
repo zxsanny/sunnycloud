@@ -1,10 +1,8 @@
 //! AC-5 of AZ-4231: a host whose credential store cannot be read sends nothing, answers `CredentialUnavailable`,
 //! never rotates or stops work for it, and the next call after the store recovers carries the token.
 
-mod auth_support;
-mod connect_support;
-mod request_support;
-mod support;
+use crate::auth_support;
+use crate::support;
 
 use std::time::Duration;
 

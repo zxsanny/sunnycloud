@@ -9,9 +9,9 @@
 use contracts::UploadError;
 use sc_ids::{BLOCK_SIZE, hash_block};
 
-use crate::commit_support::commit_request;
-use crate::put_support::content;
-use crate::start_support::{MIB, Rig};
+use crate::transfer::commit_support::commit_request;
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, Rig};
 
 #[tokio::test]
 async fn put_block_after_commit_is_not_found_and_leaves_the_file_unchanged() {

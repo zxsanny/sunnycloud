@@ -18,6 +18,8 @@ source: 2026-12-24, the owner moves development from zxstation to rig
 - **Browser tests.** Chromium for Playwright lies in `/azaion/caches/ms-playwright` (the system disk is nearly full): run
   `PLAYWRIGHT_BROWSERS_PATH=/azaion/caches/ms-playwright bun run test:ui`. Without the variable every browser test fails with
   "download new browsers".
+- **While you work** run `scripts/dev/rig-run.sh scripts/dev/test-changed.sh` (with `DATABASE_URL`): only the tests of the changed
+  components and of those that depend on them. CI runs all.
 - **Full suite.** The owner allows full test runs with up to 24 threads (2026-12-25, standing, also with the weak UPS battery). **Always through `scripts/dev/rig-run.sh`** (it guards the UPS; without it a run cut the server's power that evening). The run of that day: `NEXTEST_TEST_THREADS=24`, pinned to 20 CPUs, in a
   `systemd-run --user --scope` whose `CPUQuota` a small loop raised from 800 % while `ups.load` stayed under 66. 16 minutes with
   the instrumented build, load 71 % at most. The database tests refuse a server that holds other databases: drop your own first.

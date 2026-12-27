@@ -1,9 +1,9 @@
 //! AZ-3798 AC-4: SIGINT during `scrub run` lets the running step return, starts no new step, calls `finish_run`
 //! once and ends within 5 s. One test on purpose: it raises a real SIGINT at the test process.
 
-mod key_support;
-mod scrub_support;
-mod support;
+use crate::key_support;
+use crate::scrub_support;
+use crate::support;
 
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};

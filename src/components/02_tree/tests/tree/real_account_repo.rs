@@ -6,7 +6,7 @@ use std::sync::Arc;
 use contracts::AccountLifecycleHook;
 use uuid::Uuid;
 
-use crate::support::{Fixture, START};
+use crate::tree::support::{Fixture, START};
 
 /// Same text as 01's `INSERT_ACCOUNT`.
 const INSERT_ACCOUNT: &str = "INSERT INTO accounts (id, state, created_at, display_name, role) \
@@ -50,6 +50,6 @@ pub async fn create_account(
         .fetch_one(&mut admin)
         .await
         .expect("root id");
-    crate::mutation_support::close(admin).await;
+    crate::tree::mutation_support::close(admin).await;
     (account, root)
 }

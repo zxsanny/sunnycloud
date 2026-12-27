@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use common::{key_of, valid};
 use sc_names::{name_key, validate_name};

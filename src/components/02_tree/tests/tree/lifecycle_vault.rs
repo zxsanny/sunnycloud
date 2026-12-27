@@ -9,9 +9,9 @@ use contracts::AccountLifecycleHook;
 use sunnycloud_vault_service::PgVaultLifecycle;
 use uuid::Uuid;
 
-use crate::lifecycle_support::{Erase, as_hook};
-use crate::mutation_support::close;
-use crate::support::file_with_revision;
+use crate::tree::lifecycle_support::{Erase, as_hook};
+use crate::tree::mutation_support::close;
+use crate::tree::support::file_with_revision;
 
 const LIMIT: u32 = 50;
 const MAX_BATCHES: usize = 20;

@@ -1,7 +1,7 @@
 //! AC-1 to AC-3: the job-kind table, the `Params` snapshot per `params_version`, the accepted
 //! output types and the `JobSpec` the planner returns.
 
-mod common;
+use crate::common;
 
 use common::*;
 use media_shared::policy::{

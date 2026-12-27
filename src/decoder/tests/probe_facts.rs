@@ -1,8 +1,4 @@
-//! AZ-3858 through the real runner binary and the host's real ffprobe: every field of a video
-//! probe against an independent ffprobe of the same file, and the hostile inputs of AC-5: the
-//! tool is run with the whitelist options and the fixed input only, and no byte of the file they
-//! name reaches a reply or the log.
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::Path;

@@ -12,10 +12,10 @@ use sc_clock::Clock;
 use sc_ids::RawToken;
 use sunnycloud_sharing::PgShareService;
 
-use crate::content_support::{Owner, Version, content_of};
-use crate::harness::Harness;
-use crate::owner_support::{audit_rows, link_count, link_rows_as_text};
-use crate::visitor_support::{HOUR, PASSWORD, VISITOR};
+use crate::sharing::content_support::{Owner, Version, content_of};
+use crate::sharing::harness::Harness;
+use crate::sharing::owner_support::{audit_rows, link_count, link_rows_as_text};
+use crate::sharing::visitor_support::{HOUR, PASSWORD, VISITOR};
 
 async fn authorize(
     shares: &PgShareService,

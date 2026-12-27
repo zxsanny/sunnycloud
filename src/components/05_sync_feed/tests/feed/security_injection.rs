@@ -6,8 +6,8 @@ use contracts::ChangeFeedError;
 use sqlx::Connection;
 use sunnycloud_sync_feed::parse_cursor;
 
-use crate::hold_support::{Rig, config, principal};
-use crate::read_support::EPOCH;
+use crate::feed::hold_support::{Rig, config, principal};
+use crate::feed::read_support::EPOCH;
 
 async fn snapshot(rig: &Rig) -> Vec<String> {
     let mut conn = rig.fixture.owner_conn().await;
@@ -43,7 +43,9 @@ async fn injection_strings_are_bad_cursor_and_the_tables_are_unchanged() {
 
     // Act
     let parsed: Vec<_> = hostile.iter().map(|text| parse_cursor(text)).collect();
-    let still_reads = rig.feed_read_now(&me, crate::hold_support::cursor(0)).await;
+    let still_reads = rig
+        .feed_read_now(&me, crate::feed::hold_support::cursor(0))
+        .await;
 
     // Assert
     for (text, result) in hostile.iter().zip(parsed) {

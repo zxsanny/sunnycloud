@@ -1,6 +1,6 @@
 //! AC-1, AC-2, AC-8: the frame codec. Prefix byte order, the 64 KiB cap, partial frames.
 
-mod common;
+use crate::common;
 
 use common::*;
 use media_shared::decoder_protocol::{

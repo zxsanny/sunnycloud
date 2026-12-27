@@ -9,9 +9,9 @@ use contracts::{BlobError, BlobReader, BlobWriter};
 use sunnycloud_blobstore::{FormatError, parse_blob_id};
 use uuid::Uuid;
 
-use crate::kit::{read_all, store};
-use crate::support::{MIB, Rig};
-use crate::watch::PathRecorder;
+use crate::security::kit::{read_all, store};
+use crate::security::support::{MIB, Rig};
+use crate::security::watch::PathRecorder;
 
 const V4: &str = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 const CANARY: &[u8] = b"root:x:0:0:canary\n";

@@ -1,11 +1,4 @@
-//! AZ-3857 AC-3 through the real runner binary and the host's real libvips: every EXIF
-//! orientation, the HEIC set, fidelity against references the harness makes itself and the proof
-//! that the output carries no EXIF, GPS or ICC data, read with the harness's own tools.
-//!
-//! The upright reference is the picture the stored image was made from, so a wrong rotation or
-//! mirror cannot hide behind a reference made by the same code path. Nothing here asserts the
-//! bytes of an encoder: libvips 8.15 (CI) and 8.18 differ in them.
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::{Path, PathBuf};

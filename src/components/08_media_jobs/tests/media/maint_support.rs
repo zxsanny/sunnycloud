@@ -4,7 +4,7 @@
 use sqlx::{Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::queue_support::Queue;
+use crate::media::queue_support::Queue;
 
 /// `count` jobs of `account` over its `revision`, cycling through queued, running, succeeded and dead.
 pub async fn seed_jobs(conn: &mut PgConnection, account: Uuid, revision: Uuid, count: i32) {

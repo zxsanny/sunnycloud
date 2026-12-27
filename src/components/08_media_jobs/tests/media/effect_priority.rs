@@ -5,10 +5,10 @@ use contracts::PublishedEntry;
 use media_api::Priority;
 use media_shared::types::JobKind;
 
-use crate::effect_support::{
+use crate::media::effect_support::{
     Content, JPEG, Job, MP4, current, effect, entry, entry_of, jobs, jobs_of, run,
 };
-use crate::queue_support::Queue;
+use crate::media::queue_support::Queue;
 
 /// Entries with the import hint are bulk; the entry planned with more than the threshold queued is bulk and other
 /// accounts are not. The threshold scenario runs first, on an account with exactly 5 queued jobs; the import-hint

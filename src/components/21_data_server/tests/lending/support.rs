@@ -13,8 +13,8 @@ use sc_testdb::clock_at_start;
 use sunnycloud_data_server::{LendingMetrics, MainLending, MainMachineAuthenticator};
 use uuid::Uuid;
 
-use crate::account_repo;
-pub use crate::kd::Env;
+use crate::lending::account_repo;
+pub use crate::lending::kd::Env;
 
 pub struct Lending {
     pub port: MainLending,

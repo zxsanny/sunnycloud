@@ -8,8 +8,8 @@ use std::time::Duration;
 use contracts::{PublicShareError, PublicShareService, ShareOpen};
 use sc_ratelimit::LimitId;
 
-use crate::rig::{IP1, IP2, Rig, unknown};
-use crate::visitor_support::PASSWORD;
+use crate::share_abuse::rig::{IP1, IP2, Rig, unknown};
+use crate::share_abuse::visitor_support::PASSWORD;
 
 /// The invalid-token window (fixed at one minute, no key); moved on the manual clock, never slept.
 const MINUTE: Duration = Duration::from_secs(60);

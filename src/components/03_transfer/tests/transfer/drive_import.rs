@@ -9,7 +9,7 @@ use contracts::{
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use crate::drive_support::{DriveWorld, doc, file, folder, form, pdf};
+use crate::transfer::drive_support::{DriveWorld, doc, file, folder, form, pdf};
 
 const TARGET: &str = "Google Drive";
 

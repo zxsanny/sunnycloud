@@ -6,6 +6,7 @@ edition.workspace = true
 rust-version = "1.92"
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lib]
 name = "sunnycloud_settings"
@@ -70,3 +71,7 @@ windows-sys = { version = "0.61", features = [
 time = { version = "0.3", default-features = false, features = ["macros"] }
 sunnycloud-settings-testkit = { path = "test-tools" }
 tempfile = "3"
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

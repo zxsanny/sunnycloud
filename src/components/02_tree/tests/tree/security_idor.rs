@@ -9,10 +9,10 @@ use contracts::{
 use sc_ids::FileHash;
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::publish_support::{actor, existing, hash_of, new_file};
-use crate::reader_support::reader;
-use crate::revision_support::device_meta;
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{actor, existing, hash_of, new_file};
+use crate::tree::reader_support::reader;
+use crate::tree::revision_support::device_meta;
 
 const DEVICE: &str = "laptop";
 
@@ -83,7 +83,7 @@ async fn revision_of(tree: &Tree, node: Uuid) -> Uuid {
         .fetch_one(&mut admin)
         .await
         .expect("current revision");
-    crate::mutation_support::close(admin).await;
+    crate::tree::mutation_support::close(admin).await;
     revision
 }
 

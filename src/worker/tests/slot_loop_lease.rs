@@ -1,8 +1,8 @@
 //! AZ-3873 AC-1 and AC-2: the lease heartbeat of a running job, and the quiet abort when the lease is lost.
 //! The job lease is 300 ms here, so the heartbeat period is 100 ms.
 
-mod api_support;
-mod slot_support;
+use crate::api_support;
+use crate::slot_support;
 
 use std::time::{Duration, Instant};
 

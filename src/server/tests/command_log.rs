@@ -1,6 +1,6 @@
 //! AC-9: one structured log line per command, with no secret and no user path.
 
-mod support;
+use crate::support;
 
 use serde_json::Value;
 use sunnycloud_server::{Class, CliError, Outcome};

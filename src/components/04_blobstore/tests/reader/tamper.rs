@@ -9,7 +9,7 @@ use std::sync::Arc;
 use contracts::{BlobError, BlobRef, StreamError};
 use sunnycloud_blobstore::{BlobLayout, CHUNK_SIZE, SEALED_CHUNK_LEN};
 
-use crate::support::{Rig, consume, data, next, range};
+use crate::reader::support::{Rig, consume, data, next, range};
 
 const CHUNK: usize = CHUNK_SIZE as usize;
 const SIZE: usize = 10 * CHUNK + 1000;

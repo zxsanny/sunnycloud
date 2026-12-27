@@ -3,7 +3,7 @@
 use sc_db::{DbError, RunError, Scope};
 use uuid::Uuid;
 
-use crate::support::{Fixture, account, blob, gc_row, refusal};
+use crate::blobstore::support::{Fixture, account, blob, gc_row, refusal};
 
 #[tokio::test]
 async fn the_constraints_refuse_what_the_data_model_forbids() {

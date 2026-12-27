@@ -1,7 +1,7 @@
 //! Provider start rules of 01 through the loader `serve` uses (moved from `sc_config`'s section, AZ-4419): the
 //! refusal names the keys a partly configured provider lacks.
 
-mod config_loader;
+use crate::config_loader;
 
 use config_loader::{missing, refusal, sources};
 use sc_config::Environment;

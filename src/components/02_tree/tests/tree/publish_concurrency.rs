@@ -16,8 +16,8 @@ use sunnycloud_tree::PgTreeService;
 use tokio::sync::Barrier;
 use uuid::Uuid;
 
-use crate::mutation_support::{NOTIFIED, Tree};
-use crate::publish_support::{TestEffect, actor, effects, existing, new_file};
+use crate::tree::mutation_support::{NOTIFIED, Tree};
+use crate::tree::publish_support::{TestEffect, actor, effects, existing, new_file};
 
 const WRITERS: usize = 50;
 const REPETITIONS: usize = 100;
@@ -195,7 +195,7 @@ async fn node_seqs(tree: &Tree, account: Uuid) -> BTreeMap<Uuid, Seq> {
             .fetch_all(&mut admin)
             .await
             .expect("node seqs");
-    crate::mutation_support::close(admin).await;
+    crate::tree::mutation_support::close(admin).await;
     rows.into_iter().collect()
 }
 

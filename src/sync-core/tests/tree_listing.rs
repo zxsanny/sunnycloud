@@ -1,9 +1,7 @@
 //! AC-1 and AC-6 of AZ-3960: paged listings with content hashes, hostile names returned as data, root and revision reads.
 
-mod connect_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::support;
+use crate::tree_support;
 
 use serde_json::json;
 use support::{Answer, Route, Script};

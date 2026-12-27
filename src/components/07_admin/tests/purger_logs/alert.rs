@@ -14,9 +14,9 @@ use sqlx::Connection;
 use sunnycloud_identity::IdentityAccounts;
 use uuid::Uuid;
 
-use crate::capture;
 use crate::purge_support::probes::state;
 use crate::purge_support::world::PurgeWorld;
+use crate::purger_logs::capture;
 use crate::support::seed;
 
 /// Reports 1 left for its first `busy` calls, then 0; each call costs `cost` on the clock.

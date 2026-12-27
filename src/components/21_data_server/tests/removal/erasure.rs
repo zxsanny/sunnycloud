@@ -2,8 +2,8 @@
 //! row) loses its copies in the next step, also when the mark is first seen after a reconnect. AC-7: rows merely
 //! missing, or an audit row naming a live account, erase nothing.
 
-use crate::copy_support::Env;
-use crate::support::{
+use crate::removal::copy_support::Env;
+use crate::removal::support::{
     DAY, Server, audit_deleted, drop_account_rows, files, finalize_deletion, mark_deleting,
     new_account, step,
 };

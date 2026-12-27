@@ -3,7 +3,7 @@
 use contracts::{BlobError, BlobWriter};
 use uuid::Uuid;
 
-use crate::support::{MIB, Rig};
+use crate::writer::support::{MIB, Rig};
 
 /// AC-1: planning is pure. One rig, one case after the other: a plan returns id, key and master key id and creates no
 /// file and no row; two plans differ in id and wrapped key; a negative size and a size past the chunk counter are out

@@ -3,7 +3,7 @@
 
 use uuid::Uuid;
 
-use crate::rls::two_accounts;
+use crate::feed::rls::two_accounts;
 
 #[tokio::test]
 async fn system_scope_reads_the_feed_rows_of_every_account() {

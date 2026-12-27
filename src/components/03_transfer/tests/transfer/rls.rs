@@ -6,7 +6,9 @@ use sc_db::{DbError, RunError, Scope};
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::support::{API, Fixture, Session, account, blob, insert_session, receipt, session};
+use crate::transfer::support::{
+    API, Fixture, Session, account, blob, insert_session, receipt, session,
+};
 
 const COUNTS: &str =
     "SELECT (SELECT count(*) FROM upload_sessions), (SELECT count(*) FROM commit_receipts)";

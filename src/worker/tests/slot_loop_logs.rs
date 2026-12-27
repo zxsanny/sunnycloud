@@ -2,8 +2,7 @@
 //! `slot`, the failure line also its `err_code`; lines outside a job carry none of them, and no line holds a
 //! scratch path, the socket path or the content hash.
 
-mod api_support;
-mod slot_support;
+use crate::slot_support;
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};

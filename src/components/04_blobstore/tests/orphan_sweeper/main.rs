@@ -2,9 +2,7 @@
 //! to each cycle and the modification time set on each file; no test sleeps. Interleavings and database failures
 //! are driven from the sweeper's test hook.
 
-#[allow(dead_code)]
-#[path = "../rows/support.rs"]
-mod rows;
+use crate::rows::support as rows;
 
 mod age;
 mod modes;
@@ -13,4 +11,4 @@ mod partial;
 mod race;
 mod setup;
 mod stages;
-mod support;
+pub(crate) mod support;

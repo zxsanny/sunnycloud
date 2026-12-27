@@ -2,9 +2,7 @@
 //! no key, password, verifier or sealed bytes.
 //! This binary holds this one test: the capturing subscriber is installed on the test's thread.
 
-#[allow(dead_code)]
-#[path = "../key_delivery/support.rs"]
-mod support;
+use crate::key_delivery::support;
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};

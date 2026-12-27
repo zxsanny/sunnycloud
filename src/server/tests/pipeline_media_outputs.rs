@@ -10,9 +10,8 @@
 //! longer than its declared size (`08_media_jobs/tests/media/accept_refuse.rs`).
 #![cfg(feature = "test-clock")]
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::serve_support;
 
 use std::fs;
 use std::time::{Duration, Instant};

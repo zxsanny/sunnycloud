@@ -12,9 +12,9 @@ use contracts::{
 use sunnycloud_blobstore::{CHUNK_SIZE, HEADER_LEN, SEALED_CHUNK_LEN, blob_path};
 use uuid::Uuid;
 
-use crate::download_support::{drain, ranged, read_all};
-use crate::put_support::content;
-use crate::start_support::{MIB, Rig};
+use crate::transfer::download_support::{drain, ranged, read_all};
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, Rig};
 
 /// Flips one byte inside the sealed chunk `index` of the blob's file.
 fn flip_byte_in_chunk(rig: &Rig, blob: Uuid, index: u64) {

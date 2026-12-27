@@ -1,8 +1,8 @@
 //! AZ-3874 AC-4 on one slot: the shutdown stops claims, lets a running job finish, and after the grace cancels
 //! the decoder call and releases the lease.
 
-mod api_support;
-mod slot_support;
+use crate::api_support;
+use crate::slot_support;
 
 use std::time::Duration;
 

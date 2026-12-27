@@ -4,15 +4,10 @@
 //! deletion (AC-5), account erasure and its mark (AC-6, AC-7), the clock and lag holds (AC-8), the delay floor
 //! (AC-9), the owners line before the offer, and the folders of earlier enrolments.
 
-#[allow(dead_code)]
-#[path = "../copy/support.rs"]
-mod copy_support;
+use crate::copy::support as copy_support;
 mod delay;
 mod erasure;
 mod extras;
 mod holds;
-#[allow(dead_code)]
-#[path = "../copy/link.rs"]
-mod link;
 mod stop;
 mod support;

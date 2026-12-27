@@ -6,7 +6,7 @@ use contracts::{
 };
 use sunnycloud_testkit::sealed_name;
 
-use crate::shared_support::{World, make, make_vault, share};
+use crate::tree::shared_support::{World, make, make_vault, share};
 
 fn names(items: &[NodeView]) -> Vec<&str> {
     items.iter().map(|item| item.name.as_str()).collect()

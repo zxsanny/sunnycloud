@@ -1,6 +1,6 @@
 //! AZ-3869 AC-5: the output request carries the passed headers and the file as its body.
 
-mod api_support;
+use crate::api_support;
 
 use api_support::{MIB, Peer, Reply, Scratch, client, pattern};
 use media_shared::types::{DerivedKind, OutputMeta};

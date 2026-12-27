@@ -2,8 +2,7 @@
 
 //! The Windows `trash` against the real recycle bin.
 
-#[path = "support/windows.rs"]
-mod support;
+use crate::windows as support;
 
 use std::fs::{self, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;

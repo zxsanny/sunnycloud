@@ -1,7 +1,7 @@
 //! AZ-3714 AC-1 (cascade in bounded batches, IT-02-4).
 
-use crate::maintenance_support::{Maint, config};
-use crate::support::START;
+use crate::tree::maintenance_support::{Maint, config};
+use crate::tree::support::START;
 
 #[tokio::test]
 async fn a_deleted_folder_of_100_files_cascades_in_batches_of_20_without_new_seq_values() {

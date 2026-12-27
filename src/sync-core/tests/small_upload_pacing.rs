@@ -1,10 +1,8 @@
 //! AC-4 of AZ-3963: batches stay within `batch_max_entries`, this client stays under half of the staged cap,
 //! and a `StagedCapReached` is answered by committing first.
 
-mod batch_support;
-mod connect_support;
-mod request_support;
-mod support;
+use crate::batch_support;
+use crate::support;
 
 use batch_support::{FakeConfig, RecordingSink, SpyStore, Timeline, files, start};
 use support::Route;

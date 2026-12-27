@@ -2,12 +2,7 @@
 //! carry no join code, token or public key. This binary holds this one test: the capturing subscriber is installed
 //! on the test's thread.
 
-#[allow(dead_code)]
-#[path = "../key_delivery/support.rs"]
-mod kd;
-#[allow(dead_code)]
-#[path = "../enrolment/support.rs"]
-mod support;
+use crate::enrolment::support;
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};

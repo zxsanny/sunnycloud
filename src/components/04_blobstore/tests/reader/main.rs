@@ -5,6 +5,6 @@
 mod findings;
 mod ranges;
 mod roundtrip;
-mod support;
+pub(crate) mod support;
 mod tamper;
 mod window;

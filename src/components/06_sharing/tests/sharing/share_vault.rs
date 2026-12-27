@@ -7,8 +7,8 @@ use contracts::{ShareError, ShareService};
 use sunnycloud_testkit::sealed_name;
 use uuid::Uuid;
 
-use crate::content_support::Owner;
-use crate::harness::Harness;
+use crate::sharing::content_support::Owner;
+use crate::sharing::harness::Harness;
 
 async fn links_of(owner: &mut Owner, node: Uuid) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM share_links WHERE node_id = $1")

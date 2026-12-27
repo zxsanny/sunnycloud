@@ -1,7 +1,7 @@
 //! `PeopleDirectory` (AZ-4669, AZ-4682): users find each other by name, and learn an id and a name; of people with one
 //! name also when each account was made.
 
-mod support;
+use crate::support;
 
 use contracts::{PeopleDirectory, Person};
 use sc_clock::Timestamp;

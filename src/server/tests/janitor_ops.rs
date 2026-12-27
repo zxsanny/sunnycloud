@@ -1,7 +1,7 @@
 //! AC-5: the janitor families on `/metrics` and the `scheduler_alive` item on `/readyz`, through the real ops
 //! router.
 
-mod janitor_support;
+use crate::janitor_support;
 
 use std::sync::Arc;
 use std::time::Duration;

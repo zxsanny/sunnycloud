@@ -1,11 +1,9 @@
 //! AC-4 and AC-5 of AZ-3965: the long-poll asks for the server's clamped wait and gives up at wait plus margin
 //! with a retryable transport error; failures back off from `retry_base` to `retry_max` and honour `Retry-After`.
 
-mod connect_support;
-mod feed_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::feed_support;
+use crate::support;
+use crate::tree_support;
 
 use std::time::{Duration, Instant};
 

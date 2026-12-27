@@ -2,7 +2,7 @@
 //! caller's transaction, so its rollback undoes them; disabling and deletion end access. Real PostgreSQL, the
 //! manual clock.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

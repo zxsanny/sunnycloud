@@ -5,7 +5,7 @@ use std::fs;
 use contracts::EpochMarker;
 use sunnycloud_blobstore::FileEpochMarker;
 
-use crate::support::Rig;
+use crate::maintenance::support::Rig;
 
 fn marker(rig: &Rig) -> FileEpochMarker {
     FileEpochMarker::new(&rig.config).expect("marker")

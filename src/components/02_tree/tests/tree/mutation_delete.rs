@@ -4,8 +4,8 @@
 use contracts::TreeServiceError;
 use uuid::Uuid;
 
-use crate::mutation_support::{Tree, close};
-use crate::support::{RevisionRow, blob, file_with_revision, revision};
+use crate::tree::mutation_support::{Tree, close};
+use crate::tree::support::{RevisionRow, blob, file_with_revision, revision};
 
 /// File f with revisions r1 then r2, r2 current; returns (f, r1, r2).
 async fn file_at_r2(tree: &Tree) -> (Uuid, Uuid, Uuid) {

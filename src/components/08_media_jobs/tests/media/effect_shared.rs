@@ -1,8 +1,8 @@
 //! AZ-4311 AC-1: one shared `MediaEnqueueEffect` serves every account. Each entry is planned under the account it
 //! carries (`PublishedEntry::account_id`) and runs in that account's own transaction.
 
-use crate::effect_support::{Content, JPEG, Job, current, entry_of, jobs_of, run};
-use crate::queue_support::Queue;
+use crate::media::effect_support::{Content, JPEG, Job, current, entry_of, jobs_of, run};
+use crate::media::queue_support::Queue;
 
 #[tokio::test]
 async fn one_shared_effect_queues_each_accounts_jpeg_under_its_own_account() {

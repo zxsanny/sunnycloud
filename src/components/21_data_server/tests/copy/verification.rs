@@ -1,7 +1,7 @@
 //! AC-2: a cut transfer continues from the last byte received, also after a restart; wrong bytes are not counted and
 //! are fetched again; a file counts only once 04 installed it.
 
-use crate::support::{Env, data, settings};
+use crate::copy::support::{Env, data, settings};
 
 #[tokio::test]
 async fn a_cut_transfer_resumes_from_the_last_byte_received_also_after_a_restart() {

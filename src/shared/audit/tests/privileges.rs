@@ -1,7 +1,7 @@
 //! AC-1 (append only for the API role, NFT-SEC-47) and AC-8 (reversible migration) on a real PostgreSQL 18, with
 //! the real API role. The grants are read and exercised as `sunnycloud`, never as a superuser.
 
-mod support;
+use crate::support;
 
 use sc_db::{DbError, Migrator, RunError, Scope};
 use support::TestDb;

@@ -1,11 +1,9 @@
 //! AC-2, AC-3 and the Io clause of AZ-3961: resume reads only the blocks after the saved state, the state is
 //! handed to the host every 32 blocks, and an I/O error leaves the last handed state valid.
 
-mod connect_support;
-mod hash_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::hash_support;
+use crate::support;
+use crate::tree_support;
 
 use std::sync::Arc;
 

@@ -1,6 +1,4 @@
-//! Process-level cases: the real binary, its environment and a protocol client.
-//! AC-1, AC-2, AC-6 and AC-8.
-mod common;
+use crate::common;
 
 use std::io::Read;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};

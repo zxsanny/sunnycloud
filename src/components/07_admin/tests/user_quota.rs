@@ -1,6 +1,6 @@
 //! AC-3: the quota limit passes through to 07a, and an invalid one changes nothing.
 
-mod support;
+use crate::support;
 
 use contracts::{AdminError, AdminService, QuotaAdmin};
 use support::harness::{Harness, admin_actor};

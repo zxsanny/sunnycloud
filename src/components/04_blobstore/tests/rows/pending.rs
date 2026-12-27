@@ -4,7 +4,7 @@ use contracts::{BlobRegistry as _, Due, GcQueue, GcReason};
 use sc_db::Scope;
 use uuid::Uuid;
 
-use crate::support::{Rig, account, committed_blob};
+use crate::rows::support::{Rig, account, committed_blob};
 
 async fn queued(rig: &Rig, owner: Uuid, count: usize) -> Vec<Uuid> {
     let mut blobs = Vec::new();

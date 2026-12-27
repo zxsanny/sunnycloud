@@ -8,7 +8,7 @@ use sc_db::Scope;
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::support::{API, Fixture, account_with_feed, root_node};
+use crate::feed::support::{API, Fixture, account_with_feed, root_node};
 
 const READ: &str = "SELECT account_id FROM account_feeds ORDER BY account_id";
 

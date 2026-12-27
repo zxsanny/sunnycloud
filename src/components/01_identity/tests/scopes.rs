@@ -1,7 +1,7 @@
 //! AC-4 (IT-01-3, ST-01-4): the scope matrix on principals produced by `authenticate`, and no credential
 //! other than a session access token or a device token ever gives a principal.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

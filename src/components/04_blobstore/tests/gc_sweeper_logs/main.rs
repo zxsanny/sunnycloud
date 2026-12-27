@@ -2,12 +2,8 @@
 //! summary of a cycle). This binary holds this one test: the capturing subscriber is installed on the test's
 //! thread, and a scoped default races with the callsite interest cache when other tests run in parallel.
 
-#[allow(dead_code)]
-#[path = "../rows/support.rs"]
-mod rows;
-#[allow(dead_code)]
-#[path = "../gc_sweeper/support.rs"]
-mod support;
+use crate::gc_sweeper::support;
+use crate::rows::support as rows;
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};

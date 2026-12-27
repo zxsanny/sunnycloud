@@ -1,10 +1,8 @@
 //! AC-1, AC-2 and AC-5 of AZ-3963: records are saved before staging, and the batch of a killed run is sent again
 //! unchanged; what the server does not have is uploaded by the host in a new batch.
 
-mod batch_support;
-mod connect_support;
-mod request_support;
-mod support;
+use crate::batch_support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use common::{folder, key_of};
 use serde_json::Value;

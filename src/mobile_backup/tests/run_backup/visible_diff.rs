@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use mobile_backup::Trigger;
 use sync_core::SyncError;
 
-use crate::support::Rig;
+use crate::run_backup::support::Rig;
 
 /// Limited access, 20 visible photos uploaded, 10 older ones (token below the cursor) not yet granted.
 async fn limited_rig_after_the_first_run() -> Rig {

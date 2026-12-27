@@ -9,9 +9,8 @@
 //! The 403 shape compared here is IT-08-16's (`pipeline_media_wire.rs`); the port forms are
 //! `08_media_jobs/tests/media/worker_facade.rs` (ST-08-2), `derived_open.rs` and `thumb_states.rs` (ST-08-4).
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::serve_support;
 
 use pipeline_support::media::{WEBP, WORKER_TOKEN, jpeg_bytes, mp4_bytes, volume_files};
 use pipeline_support::{Pipeline, uuid_of};

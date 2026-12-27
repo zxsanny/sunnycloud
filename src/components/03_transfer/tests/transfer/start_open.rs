@@ -7,8 +7,8 @@ use std::sync::Arc;
 use contracts::{StartUploadOutcome, UploadError};
 use sunnycloud_transfer::BLOCK_SIZE;
 
-use crate::start_ports::CreateFault;
-use crate::start_support::{MIB, Rig, TTL, now, request, started};
+use crate::transfer::start_ports::CreateFault;
+use crate::transfer::start_support::{MIB, Rig, TTL, now, request, started};
 
 #[tokio::test]
 async fn a_ten_mib_file_starts_a_session_and_reserves_its_size() {

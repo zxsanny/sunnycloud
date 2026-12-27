@@ -4,7 +4,7 @@ use mobile_backup::{AccessLevel, BackupStatus, PauseReason, SkippedCounts, Stora
 use sc_clock::{Clock, SystemClock};
 use sync_core::SyncError;
 
-use crate::support::Rig;
+use crate::run_backup::support::Rig;
 
 #[tokio::test]
 async fn a_status_before_any_run_is_empty_with_full_access() {

@@ -1,8 +1,4 @@
-//! AZ-3860 failure paths through the real runner binary and the host's real ffmpeg: the stall kill of a
-//! real encode (SIGSTOP), the wall limit, cancel, a clean non-zero encoder exit, outputs that fail
-//! validation, an unknown `params_version`, and the argv every child receives. The tools that must
-//! misbehave are shell stubs ahead of the real ones on the runner's `PATH`; everything else is real.
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::{Path, PathBuf};

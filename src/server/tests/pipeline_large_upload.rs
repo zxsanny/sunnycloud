@@ -5,9 +5,7 @@
 //! `commit_upload.rs`, `abort.rs`, `real_guard.rs`, `stamp_order.rs`, `real_plan.rs` and `reaper.rs` in `03_transfer`.
 //! The SIGKILL during the commit (AC-68) stays in `pipeline_large_upload_cleanup.rs`.
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
 
 use std::time::Instant;
 

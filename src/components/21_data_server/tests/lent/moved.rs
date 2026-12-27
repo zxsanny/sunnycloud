@@ -6,8 +6,8 @@ use contracts::{
 };
 use uuid::Uuid;
 
-use crate::link::body;
-use crate::support::{DAY, Machine, PLENTY, Site, Work};
+use crate::lent::link::body;
+use crate::lent::support::{DAY, Machine, PLENTY, Site, Work};
 
 impl Site {
     /// The main server let the file go: only the copies are left.

@@ -4,21 +4,12 @@
 //! time, and each trip writes one audit event and one WARN line without the token. This binary installs the log
 //! capture as its global subscriber, so it reuses the fixtures of the `sharing` binary by path.
 
-#[allow(dead_code, unused_imports)]
-#[path = "../sharing/harness.rs"]
-mod harness;
+use crate::sharing::harness;
 #[allow(dead_code)]
-mod logs;
-#[allow(dead_code)]
-#[path = "../sharing/owner_support.rs"]
-mod owner_support;
+pub(crate) mod logs;
+use crate::sharing::owner_support;
 mod password_limit;
 mod rig;
-#[allow(dead_code)]
-#[path = "../sharing/settings.rs"]
-mod settings;
 mod token_limit;
 mod trip_audit;
-#[allow(dead_code)]
-#[path = "../sharing/visitor_support.rs"]
-mod visitor_support;
+use crate::sharing::visitor_support;

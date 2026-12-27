@@ -7,9 +7,9 @@ use std::sync::Arc;
 use contracts::{BatchEntryResult, CommitServiceError, EntryError};
 use uuid::Uuid;
 
-use crate::batch_support::{StagedFile, batch, entry};
-use crate::commit_support::{commit_request, file_hash};
-use crate::real_support::{Real, jpeg};
+use crate::transfer::batch_support::{StagedFile, batch, entry};
+use crate::transfer::commit_support::{commit_request, file_hash};
+use crate::transfer::real_support::{Real, jpeg};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn commit_upload_enqueues_a_job_for_the_committed_jpeg_and_none_for_the_one_whose_session_went()

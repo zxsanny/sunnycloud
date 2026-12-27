@@ -1,6 +1,6 @@
 //! AZ-3796: `admin epoch-bump` and `admin restore` through the real handler with recording owner ports.
 
-mod support;
+use crate::support;
 
 use std::sync::{Arc, Mutex};
 

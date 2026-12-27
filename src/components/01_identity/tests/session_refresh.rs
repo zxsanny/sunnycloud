@@ -1,7 +1,7 @@
 //! AC-1 to AC-4 of the session service (IT-01-10): rotation, four concurrent refreshes, replay after the grace
 //! and dead refresh tokens. Real PostgreSQL, the manual clock for the grace, the component on role `sunnycloud`.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

@@ -1,8 +1,8 @@
 //! AZ-3789 and AZ-3792 in the composition root: the janitors on their owners' intervals, the one scheduler, and
 //! the readiness list (the database, the migrations, then `scheduler_alive`). Split from `composition_root` by responsibility.
 
-mod janitor_support;
-mod root_support;
+use crate::janitor_support;
+use crate::root_support;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

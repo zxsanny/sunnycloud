@@ -1,7 +1,7 @@
 //! AC-2 (size limit before insert), AC-3 (fail closed), AC-4 (best effort is visible) and AC-6 (mirror line)
 //! on a real PostgreSQL 18 with the real API role.
 
-mod support;
+use crate::support;
 
 use std::net::IpAddr;
 use std::time::Duration;

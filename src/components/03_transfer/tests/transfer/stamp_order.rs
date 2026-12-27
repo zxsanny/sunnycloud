@@ -7,10 +7,10 @@
 use sc_testdb::statements::StatementLog;
 use uuid::Uuid;
 
-use crate::batch_support::{batch, entry};
-use crate::commit_support::commit_request;
-use crate::put_support::content;
-use crate::start_support::{MIB, Rig};
+use crate::transfer::batch_support::{batch, entry};
+use crate::transfer::commit_support::commit_request;
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, Rig};
 
 const STAMP: &str = "UPDATE account_feeds SET seq";
 
@@ -113,7 +113,7 @@ async fn commit_batch_runs_the_receipt_and_staged_effects_before_the_stamp_and_n
         rig.stage(key, &content(1200 + index, 1000))
             .await
             .expect("staged");
-        let file = crate::batch_support::StagedFile {
+        let file = crate::transfer::batch_support::StagedFile {
             key,
             name: format!("b{index}.bin"),
             data: Vec::new(),

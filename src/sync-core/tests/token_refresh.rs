@@ -1,10 +1,9 @@
 //! AC-1 to AC-5 and AC-8 of AZ-3966: a 401 on a mobile session rotates the tokens once (single-flight), the host
 //! stores the new pair before any request uses it, a lost pair or a revoked session stops all work.
 
-mod auth_support;
-mod connect_support;
-mod request_support;
-mod support;
+use crate::auth_support;
+use crate::request_support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;

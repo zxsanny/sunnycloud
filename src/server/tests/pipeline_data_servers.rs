@@ -8,9 +8,8 @@
 //! itself, as the API role (a standby holds the same rows). Replication is proved by `21/tests/replication` and the
 //! real-host check of AZ-4518; dated copies by AZ-4519's tests.
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::serve_support;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

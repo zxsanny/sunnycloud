@@ -1,14 +1,4 @@
-//! AZ-3862 through the real runner binary and the host's real ffmpeg: with `nvenc = off` no test
-//! encode runs and `hello` reports no GPU; with `nvenc = on` exactly one test encode runs at start
-//! and `hello` reports what the host's own encoder does with the same arguments. No tool is
-//! scripted to succeed: the reference is the host ffmpeg run by the test itself.
-//!
-//! On a host without a usable `h264_nvenc` (CI) the probe fails and a `Plan` for `Nvenc` answers
-//! `EncoderFailed` without running a child or crashing, so the supervisor reruns it on the CPU
-//! (AC-1, AC-2, AC-28). On a host with an NVIDIA GPU the probe passes and the
-//! same case encodes a 1080p clip on the GPU and forces a real encoder failure (AC-3, informational:
-//! REF-NV is the GPU inside the decoder container, NOT-RUN where that is absent).
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::Path;

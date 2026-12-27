@@ -16,8 +16,8 @@ use sc_observability::{BuildInfo, Component, LineSink, LogConfig, LogFormat, Met
 use sunnycloud_blobstore::{BlobMetrics, BlobstoreConfig, DataKey, FileBlobReader, MasterKeyring};
 use tracing::Level;
 
-use crate::kit::{key_forms, read_all, store};
-use crate::support::{KEY, MIB, Rig, run_to_done};
+use crate::security::kit::{key_forms, read_all, store};
+use crate::security::support::{KEY, MIB, Rig, run_to_done};
 
 const OTHER: [u8; 32] = [0x6B; 32];
 

@@ -6,9 +6,9 @@ use contracts::{EntryResult, PublishResult, TreeCommit};
 use sunnycloud_tree::{PgTreeReader, TreeConfig};
 use uuid::Uuid;
 
-use crate::maintenance_support;
-use crate::mutation_support::Tree;
-use crate::publish_support::{actor, new_file};
+use crate::tree::maintenance_support;
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{actor, new_file};
 
 pub const DS02_ENTRIES: usize = 10_000;
 const DS02_BATCH: usize = 500;

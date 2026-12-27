@@ -1,6 +1,6 @@
 //! AC-4: hashes equal the `sc_ids` vector file (AC-7); resume at a block boundary.
 
-mod common;
+use crate::common;
 
 use common::{file_hash, hash32};
 use sync_core_proto::{

@@ -19,7 +19,7 @@ use sunnycloud_sharing::{PgShareService, ShareConfig};
 use sunnycloud_tree::{PgTreeReader, TreeConfig};
 use uuid::Uuid;
 
-use crate::settings::{KeyFile, TEST_GRANT_KEY, load_with_key};
+use crate::sharing::settings::{KeyFile, TEST_GRANT_KEY, load_with_key};
 
 /// Millisecond values, never the production ones; the `test` environment does not bind the duration floors.
 const SHORT_DURATIONS: [(&str, &str); 5] = [

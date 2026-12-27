@@ -10,7 +10,7 @@ use sunnycloud_sharing::{
     ARGON2_PARAMS_KEY, GRANT_KEY_MIN_BYTES, PASSWORD_MAX_CONCURRENCY_KEY, ShareConfig,
 };
 
-use crate::settings::{KeyFile, TEST_GRANT_KEY, load_settings, load_with_key};
+use crate::sharing::settings::{KeyFile, TEST_GRANT_KEY, load_settings, load_with_key};
 
 const MINUTE: u64 = 60;
 const DAY: u64 = 86_400;

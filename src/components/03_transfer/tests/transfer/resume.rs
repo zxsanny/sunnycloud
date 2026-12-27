@@ -12,8 +12,8 @@ use futures_core::Stream;
 use sc_ids::{BLOCK_SIZE, hash_block};
 use tokio::sync::{mpsc, watch};
 
-use crate::put_support::{Upload, bit};
-use crate::start_support::{MIB, Rig};
+use crate::transfer::put_support::{Upload, bit};
+use crate::transfer::start_support::{MIB, Rig};
 
 const HUNDRED_MIB: usize = 100 * MIB as usize;
 const LANES: usize = 4;
@@ -78,7 +78,7 @@ pub async fn send_lanes(rig: &Rig, upload: &Upload, blocks: &[u32]) {
                 let start = index as usize * BLOCK_SIZE;
                 let block = &data[start..(start + BLOCK_SIZE).min(data.len())];
                 loop {
-                    let (stream, _) = crate::put_support::body(block, 256 * 1024);
+                    let (stream, _) = crate::transfer::put_support::body(block, 256 * 1024);
                     let hash = hash_block(block);
                     let length = block.len() as u64;
                     match service

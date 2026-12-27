@@ -2,7 +2,7 @@
 //! statement of the account-creation transaction with ids and codes only, and a failed write rolls the whole
 //! creation back so the invite stays redeemable. Real hooks of 02, 05 and 07a, PostgreSQL 18, manual clock.
 
-mod support;
+use crate::support;
 
 use contracts::{SignInError, SignInOutcome};
 use support::registration::{INVITE, Rig, Rows, sign_in};

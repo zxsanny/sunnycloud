@@ -1,6 +1,6 @@
 //! AC-1 interval, AC-2 failures and panics survived, AC-3 no overlap, and the stop rules of AC-5.
 
-mod janitor_support;
+use crate::janitor_support;
 
 use std::sync::Arc;
 use std::time::Duration;

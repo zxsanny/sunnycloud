@@ -19,9 +19,9 @@ use sunnycloud_sync_feed::{
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
-use crate::probe_clock::ProbeClock;
-use crate::read_support::{EPOCH, feed_config};
-use crate::support::{Fixture, START, account_with_feed, insert_folders, root_node};
+use crate::feed::probe_clock::ProbeClock;
+use crate::feed::read_support::{EPOCH, feed_config};
+use crate::feed::support::{Fixture, START, account_with_feed, insert_folders, root_node};
 
 pub const HANG_GUARD: Duration = Duration::from_secs(60);
 

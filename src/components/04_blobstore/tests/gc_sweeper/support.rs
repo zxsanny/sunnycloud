@@ -14,7 +14,7 @@ use sunnycloud_blobstore::{
 use tokio::sync::Barrier;
 use uuid::Uuid;
 
-use crate::rows::{Rig, START, account, config};
+use crate::gc_sweeper::rows::{Rig, START, account, config};
 
 pub const RETENTION: Duration = Duration::from_secs(7 * 86_400);
 

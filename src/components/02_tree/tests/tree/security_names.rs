@@ -5,10 +5,10 @@
 use contracts::{Page, TreeReaderError, TreeService};
 use sc_names::{name_key, validate_name};
 
-use crate::mutation_support::Tree;
-use crate::publish_support::new_file;
-use crate::reader_support::reader;
-use crate::revision_support::device_meta;
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::new_file;
+use crate::tree::reader_support::reader;
+use crate::tree::revision_support::device_meta;
 
 fn hostile() -> Vec<String> {
     let mut names: Vec<String> = ["'; DROP TABLE nodes;--", "%", "_", "a\\b", "..%2f"]

@@ -1,12 +1,11 @@
 //! AC-1, AC-2 and AC-3 of AZ-3962: a block is done only on 204, a rejected block is sent again, at most four
 //! blocks are in flight, and a resume sends only the blocks the session still lacks under the same key.
 
-mod connect_support;
-mod hash_support;
-mod request_support;
-mod support;
-mod tree_support;
-mod upload_support;
+use crate::hash_support;
+use crate::request_support;
+use crate::support;
+use crate::tree_support;
+use crate::upload_support;
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};

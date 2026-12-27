@@ -10,9 +10,9 @@ use sc_ids::FileHash;
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::derived_support::{bulk_derived, bulk_jobs, replica};
-use crate::queue_support::hash;
-use crate::support::{Fixture, account, account_with_revision};
+use crate::media::derived_support::{bulk_derived, bulk_jobs, replica};
+use crate::media::queue_support::hash;
+use crate::media::support::{Fixture, account, account_with_revision};
 use sc_testdb::statements::StatementLog;
 
 fn source(fixture: &Fixture) -> ThumbnailStates {

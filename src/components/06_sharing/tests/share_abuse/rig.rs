@@ -9,9 +9,9 @@ use sqlx::{Connection, PgConnection};
 use sunnycloud_sharing::{PgShareService, SHARE_TOKEN_PREFIX};
 use uuid::Uuid;
 
-use crate::harness::Harness;
-use crate::owner_support::account_with_root;
-use crate::visitor_support::{named_file, presented};
+use crate::share_abuse::harness::Harness;
+use crate::share_abuse::owner_support::account_with_root;
+use crate::share_abuse::visitor_support::{named_file, presented};
 
 pub const IP1: IpAddr = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 1));
 pub const IP2: IpAddr = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 2));

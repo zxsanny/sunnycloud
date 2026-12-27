@@ -5,9 +5,9 @@ use contracts::UploadError;
 use sc_ids::hash_block;
 use uuid::Uuid;
 
-use crate::put_support::content;
-use crate::stage_support::stalled;
-use crate::start_support::{MIB, Rig, transfer_config};
+use crate::transfer::put_support::content;
+use crate::transfer::stage_support::stalled;
+use crate::transfer::start_support::{MIB, Rig, transfer_config};
 
 #[tokio::test]
 async fn stage_small_a_wrong_hash_or_bytes_without_a_hash_write_nothing() {

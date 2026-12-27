@@ -6,8 +6,8 @@ use contracts::{ChangeFeed, ChangeFeedError, ResyncReason};
 use sc_observability::NoLabels;
 use sqlx::Connection;
 
-use crate::hold_support::{Rig, config, cursor, ms, outcome, principal, valid};
-use crate::read_support::EPOCH;
+use crate::feed::hold_support::{Rig, config, cursor, ms, outcome, principal, valid};
+use crate::feed::read_support::EPOCH;
 
 async fn owner_execute(rig: &Rig, sql: &'static str) {
     let mut conn = rig.fixture.owner_conn().await;

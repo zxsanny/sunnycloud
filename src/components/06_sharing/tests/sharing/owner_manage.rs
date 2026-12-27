@@ -8,8 +8,8 @@ use sqlx::Connection;
 use sunnycloud_sharing::{PgShareService, SHARE_TOKEN_PREFIX};
 use uuid::Uuid;
 
-use crate::harness::{Harness, START};
-use crate::owner_support::{
+use crate::sharing::harness::{Harness, START};
+use crate::sharing::owner_support::{
     AuditRow, FILE_NAME_PREFIX, account_with_root, audit_rows, live_file, revoked_at_of,
 };
 

@@ -2,7 +2,7 @@
 //! data server and no data server setting; its health item is in the list and reports nothing wrong, and the
 //! rotation gate lets the configured key start.
 
-mod root_support;
+use crate::root_support;
 
 use sc_observability::{HealthContributor, HealthStatus};
 use sunnycloud_data_server::check_current_key;

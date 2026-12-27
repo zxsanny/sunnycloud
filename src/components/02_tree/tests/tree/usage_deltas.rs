@@ -9,11 +9,11 @@ use contracts::{
 };
 use sc_error::ErrorCode;
 
-use crate::maintenance_support::{Maint, config};
-use crate::mutation_support::Tree;
-use crate::publish_support::{TestEffect, effects};
-use crate::support::START;
-use crate::usage_support::{KIB, MIB, RETENTION_MICROS, edit_sized, new_sized, published};
+use crate::tree::maintenance_support::{Maint, config};
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{TestEffect, effects};
+use crate::tree::support::START;
+use crate::tree::usage_support::{KIB, MIB, RETENTION_MICROS, edit_sized, new_sized, published};
 
 #[tokio::test]
 async fn each_publish_outcome_applies_its_exact_delta_and_queues_the_replaced_blob() {

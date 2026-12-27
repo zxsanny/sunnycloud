@@ -7,8 +7,8 @@ use contracts::{CycleStats, Janitor, TreeMaintenance};
 use sunnycloud_tree::TreeJanitor;
 use uuid::Uuid;
 
-use crate::maintenance_support::{Maint, PURGE_AT, config};
-use crate::support::START;
+use crate::tree::maintenance_support::{Maint, PURGE_AT, config};
+use crate::tree::support::START;
 use sc_testdb::statements::StatementLog;
 
 /// A deleted folder of 30 files in `account`; returns the folder.

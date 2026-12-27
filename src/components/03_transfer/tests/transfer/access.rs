@@ -3,7 +3,7 @@
 use sc_db::{DbError, RunError, Scope};
 use uuid::Uuid;
 
-use crate::support::{Fixture, Session, account, blob, insert_session};
+use crate::transfer::support::{Fixture, Session, account, blob, insert_session};
 
 const MIB: i64 = 1024 * 1024;
 

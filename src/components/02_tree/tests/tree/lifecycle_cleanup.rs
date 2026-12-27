@@ -5,9 +5,9 @@ use contracts::{AccountLifecycleHook, BlobOwnerCleanup, LifecycleError};
 use sc_db::{DbError, RunError, Scope};
 use uuid::Uuid;
 
-use crate::lifecycle_support::Erase;
-use crate::mutation_support::close;
-use crate::support::{RevisionRow, account, blob, file_with_revision, revision};
+use crate::tree::lifecycle_support::Erase;
+use crate::tree::mutation_support::close;
+use crate::tree::support::{RevisionRow, account, blob, file_with_revision, revision};
 
 async fn initialize(erase: &Erase, account: Uuid) -> Result<(), RunError<LifecycleError>> {
     erase

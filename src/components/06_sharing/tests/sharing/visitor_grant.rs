@@ -14,9 +14,9 @@ use sc_ids::RawToken;
 use sqlx::Connection;
 use sunnycloud_sharing::PgShareService;
 
-use crate::content_support::{Owner, Version, content_of};
-use crate::harness::Harness;
-use crate::visitor_support::{PASSWORD, VISITOR};
+use crate::sharing::content_support::{Owner, Version, content_of};
+use crate::sharing::harness::Harness;
+use crate::sharing::visitor_support::{PASSWORD, VISITOR};
 
 const OTHER_PASSWORD: &str = "battery staple";
 const MICRO: Duration = Duration::from_micros(1);

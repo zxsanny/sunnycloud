@@ -2,10 +2,10 @@
 //! feature `test-clock`.
 #![cfg(feature = "test-clock")]
 
-mod api_support;
-mod process_support;
-mod slot_support;
-mod support;
+use crate::api_support;
+use crate::process_support;
+use crate::slot_support;
+use crate::support;
 
 use std::time::Duration;
 

@@ -3,7 +3,7 @@
 //! type prefix, so a store of one kind never holds the hash of another kind's token, and the invite and setup
 //! fields of a sign-in, whose tokens share one table, refuse each other's tokens from the text.
 
-mod support;
+use crate::support;
 
 use std::fmt::Debug;
 

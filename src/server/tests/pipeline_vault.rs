@@ -4,17 +4,6 @@
 //! and the suites of 02, 03, 06, 08 and 20; the erased account is in `20_vault_service/tests/vault/lifecycle.rs`.
 
 #[cfg(feature = "vault")]
-mod pipeline_support;
-#[cfg(feature = "vault")]
-mod root_support;
-#[cfg(feature = "vault")]
-mod serve_support;
-#[cfg(feature = "vault")]
-mod vault_phone;
-#[cfg(feature = "vault")]
-mod vault_support;
-
-#[cfg(feature = "vault")]
 mod v12 {
     use serde_json::{Value, json};
     use sqlx::Connection;

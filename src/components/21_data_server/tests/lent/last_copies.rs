@@ -7,8 +7,8 @@ use contracts::{
 };
 use uuid::Uuid;
 
-use crate::link::body;
-use crate::support::{Machine, PLENTY, Site};
+use crate::lent::link::body;
+use crate::lent::support::{Machine, PLENTY, Site};
 
 impl Site {
     async fn offered(
@@ -64,7 +64,10 @@ async fn a_lowered_limit_never_erases_copies_of_a_file_that_is_absent_or_damaged
     // Arrange: one file is damaged and known to be, the other is absent and nobody noticed.
     let site = Site::new().await;
     let (absent, mut one, mut two) = site.copied_twice(1).await;
-    let damaged = site.env.committed(&crate::support::data(2, 90_000)).await;
+    let damaged = site
+        .env
+        .committed(&crate::lent::support::data(2, 90_000))
+        .await;
     site.step().await;
     site.sync(&mut one).await;
     site.sync(&mut two).await;

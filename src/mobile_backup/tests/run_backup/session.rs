@@ -12,11 +12,11 @@ use sync_core::{PersistFailed, SyncError};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::support::api::FakeApi;
-use crate::support::ctx;
-use crate::support::phone::{Phone, URL};
-use crate::support::server::{ROOT, Server};
-use crate::support::session::FakeConnector;
+use crate::run_backup::support::api::FakeApi;
+use crate::run_backup::support::ctx;
+use crate::run_backup::support::phone::{Phone, URL};
+use crate::run_backup::support::server::{ROOT, Server};
+use crate::run_backup::support::session::FakeConnector;
 
 #[tokio::test]
 async fn a_reachable_server_gives_a_server_check() {

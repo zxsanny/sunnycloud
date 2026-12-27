@@ -3,7 +3,7 @@
 //! Every object of every sample message is mutated in turn with one extra field; each mutant
 //! must fail to parse, so a nested struct that forgot `deny_unknown_fields` is found.
 
-mod common;
+use crate::common;
 
 use common::*;
 use media_shared::decoder_protocol::{Request, Response};

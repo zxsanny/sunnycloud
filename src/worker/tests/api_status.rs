@@ -1,7 +1,7 @@
 //! AZ-3869 AC-1: every route's documented status becomes one typed result; a status that a route does not
 //! document is never read as another route's meaning.
 
-mod api_support;
+use crate::api_support;
 
 use api_support::{Peer, Reply, Scratch, client, file_hash, job, pattern, refused_url};
 use media_shared::types::{

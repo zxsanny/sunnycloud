@@ -7,7 +7,7 @@ use contracts::{
 use sunnycloud_data_server::MAX_MACHINES_PER_PERSON;
 use uuid::Uuid;
 
-use crate::support::{Env, Lending, admin};
+use crate::lending::support::{Env, Lending, admin};
 
 #[tokio::test]
 async fn a_self_signed_up_person_lends_only_after_an_administrator_allows_it() {

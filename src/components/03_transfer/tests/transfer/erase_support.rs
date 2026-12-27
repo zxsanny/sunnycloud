@@ -8,8 +8,8 @@ use sunnycloud_blobstore::GcQueue;
 use sunnycloud_transfer::PgTransferLifecycle;
 use uuid::Uuid;
 
-use crate::rig_config::blob_config;
-use crate::start_support::Rig;
+use crate::transfer::rig_config::blob_config;
+use crate::transfer::start_support::Rig;
 
 impl Rig {
     /// The erase hook over the current service instance and the real GC queue on the rig's database and clock.
@@ -45,7 +45,7 @@ impl Rig {
         .fetch_all(&mut conn)
         .await
         .expect("open session blobs");
-        crate::start_support::close(conn).await;
+        crate::transfer::start_support::close(conn).await;
         blobs
     }
 

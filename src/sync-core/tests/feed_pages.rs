@@ -1,11 +1,9 @@
 //! AC-1 and AC-2 of AZ-3965: every page is checked with P1..P6 before the caller sees it, a valid page comes back
 //! unchanged and a `has_more` page is followed by an immediate second poll; the request carries cursor, wait, limit.
 
-mod connect_support;
-mod feed_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::feed_support;
+use crate::support;
+use crate::tree_support;
 
 use std::time::{Duration, Instant};
 

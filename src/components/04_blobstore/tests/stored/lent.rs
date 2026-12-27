@@ -13,9 +13,9 @@ use contracts::{
 use sunnycloud_blobstore::{BlobVolumeSpace, FileBlobReader, FileStoredBlobs, MovedOutFiles};
 use uuid::Uuid;
 
-use crate::kit::{main_server, new_reader, read_stored, rig_config};
-use crate::moved_system_scope_repo::mark;
-use crate::support::{Rig, consume, data};
+use crate::stored::kit::{main_server, new_reader, read_stored, rig_config};
+use crate::stored::moved_system_scope_repo::mark;
+use crate::stored::support::{Rig, consume, data};
 
 const ONE: Uuid = Uuid::from_u128(1);
 const TWO: Uuid = Uuid::from_u128(2);

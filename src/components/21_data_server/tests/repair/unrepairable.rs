@@ -1,8 +1,8 @@
 //! AC-3: with no good copy anywhere the file stays unavailable as today, the damage is reported on every side, and
 //! nothing is deleted or overwritten.
 
-use crate::copy_support::{Env, data};
-use crate::support::{
+use crate::repair::copy_support::{Env, data};
+use crate::repair::support::{
     copy_all, copy_file, damage_main, engine, flip, lose_main, main_file, marked, on_disk, repair,
     repaired_rows, self_check,
 };

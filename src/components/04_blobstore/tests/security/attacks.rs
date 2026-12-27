@@ -7,8 +7,8 @@ use std::fs;
 
 use contracts::BlobError;
 
-use crate::kit::{Read, marked, read_all, store};
-use crate::support::Rig;
+use crate::security::kit::{Read, marked, read_all, store};
+use crate::security::support::Rig;
 
 const CHUNK: usize = sunnycloud_blobstore::CHUNK_SIZE as usize;
 const SIZE: usize = 10 * CHUNK + 1000;

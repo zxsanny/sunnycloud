@@ -1,6 +1,6 @@
 //! AZ-3795 AC-4: `admin dev-seed` through the real handler with a recording `DevSeed`.
 
-mod support;
+use crate::support;
 
 use std::sync::{Arc, Mutex};
 

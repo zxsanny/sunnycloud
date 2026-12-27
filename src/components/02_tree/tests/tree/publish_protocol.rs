@@ -12,8 +12,8 @@ use sqlx::Connection;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::mutation_support::{Tree, close};
-use crate::publish_support::{
+use crate::tree::mutation_support::{Tree, close};
+use crate::tree::publish_support::{
     Call, OnBatch, OnBegin, TestEffect, actor, effects, existing, new_file,
 };
 use sc_testdb::statements::StatementLog;

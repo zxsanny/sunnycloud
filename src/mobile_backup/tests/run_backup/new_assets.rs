@@ -4,8 +4,8 @@ use std::sync::atomic::Ordering;
 
 use mobile_backup::{AssetSource, RunError, Trigger};
 
-use crate::support::Rig;
-use crate::support::source::token_of;
+use crate::run_backup::support::Rig;
+use crate::run_backup::support::source::token_of;
 
 #[tokio::test]
 async fn rows_of_a_paged_listing_exist_before_the_stored_token_advances_to_the_current_token() {

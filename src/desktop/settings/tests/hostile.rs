@@ -1,6 +1,6 @@
 //! AC-5: a trusted endpoint that sends hostile answers.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

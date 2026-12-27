@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use contracts::{PublicShareError, PublicShareService, ShareError, ShareService};
 
-use crate::content_support::{Owner, content_of};
-use crate::harness::Harness;
-use crate::owner_support::{audit_rows, link_count, revoked_at_of};
-use crate::visitor_support::{HOUR, VISITOR};
+use crate::sharing::content_support::{Owner, content_of};
+use crate::sharing::harness::Harness;
+use crate::sharing::owner_support::{audit_rows, link_count, revoked_at_of};
+use crate::sharing::visitor_support::{HOUR, VISITOR};
 
 /// The API role may no longer insert into `audit_log`: every audit write fails (the `sc_audit` test precedent).
 const BLOCK_AUDIT_INSERT: &str = "REVOKE INSERT ON audit_log FROM sunnycloud";

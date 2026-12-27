@@ -1,8 +1,8 @@
 //! AZ-3797 AC-5: SIGINT during `admin rewrap` lets the running batch return, starts no new batch and ends within
 //! 5 s. One test on purpose: it raises a real SIGINT at the test process.
 
-mod key_support;
-mod support;
+use crate::key_support;
+use crate::support;
 
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};

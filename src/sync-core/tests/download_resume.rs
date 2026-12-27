@@ -2,11 +2,9 @@
 //! continued from the last verified block, and an early end is never success. The 2,560-block file of the
 //! spec is scaled to 16 blocks: the property is per block, not per file size.
 
-mod connect_support;
-mod download_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::download_support;
+use crate::support;
+use crate::tree_support;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

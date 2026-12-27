@@ -6,7 +6,7 @@ use sqlx::Connection;
 use sunnycloud_sync_feed::{FeedConfig, PgFeedReader};
 use uuid::Uuid;
 
-use crate::stamp::{Stamped, account_with_nodes};
+use crate::feed::stamp::{Stamped, account_with_nodes};
 
 pub const EPOCH: i64 = 7;
 

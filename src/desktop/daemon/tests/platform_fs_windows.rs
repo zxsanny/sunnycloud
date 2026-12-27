@@ -2,8 +2,7 @@
 
 //! The Windows `PlatformFs` against real NTFS. Links are junctions, which every user may create.
 
-#[path = "support/windows.rs"]
-mod support;
+use crate::windows as support;
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};

@@ -3,9 +3,9 @@
 use contracts::{CommitServiceError, LinkUploadOutcome, LinkUploads, UploadError};
 use uuid::Uuid;
 
-use crate::link_support::{DAY, Inbox, ROOM, VISITOR, small};
-use crate::put_support::content;
-use crate::start_support::{MIB, Rig};
+use crate::transfer::link_support::{DAY, Inbox, ROOM, VISITOR, small};
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, Rig};
 
 #[tokio::test]
 async fn files_arrive_beside_the_owners_and_are_marked_counted_and_audited() {
@@ -155,7 +155,7 @@ async fn an_upload_goes_on_after_a_break_and_a_finished_one_is_only_received() {
         panic!("expected a session");
     };
     let blob = inbox.rig.blob_of(first.upload_id).await;
-    let upload = crate::put_support::Upload {
+    let upload = crate::transfer::put_support::Upload {
         id: first.upload_id,
         blob,
         data,

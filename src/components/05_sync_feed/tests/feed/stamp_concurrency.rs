@@ -10,8 +10,8 @@ use sunnycloud_sync_feed::PgFeedStamp;
 use tokio::sync::Barrier;
 use uuid::Uuid;
 
-use crate::stamp::Attempt;
-use crate::support::{Fixture, account_with_feed, insert_folders, root_node};
+use crate::feed::stamp::Attempt;
+use crate::feed::support::{Fixture, account_with_feed, insert_folders, root_node};
 
 const WRITERS: usize = 50;
 const ROUNDS: usize = 100;

@@ -8,9 +8,9 @@ use sunnycloud_sync_feed::PgFeedHorizon;
 use sunnycloud_tree::PgTreeMaintenance;
 use uuid::Uuid;
 
-use crate::maintenance_support::{config, ledger};
-use crate::restore_support::Restore;
-use crate::support::START;
+use crate::tree::maintenance_support::{config, ledger};
+use crate::tree::restore_support::Restore;
+use crate::tree::support::START;
 
 pub(crate) const SIZE: i64 = 100;
 

@@ -6,7 +6,7 @@ use std::time::Duration;
 use sc_config::{ConfigError, KeyProblem, Reason};
 use sunnycloud_sync_feed::FeedConfig;
 
-use crate::support::load_settings;
+use crate::feed::support::load_settings;
 
 fn config_from(extra: &[(&str, &str)]) -> FeedConfig {
     let settings = load_settings(extra)

@@ -4,8 +4,8 @@
 use contracts::AccountLifecycleHook;
 use uuid::Uuid;
 
-use crate::lifecycle_support::{Erase, NODES, REVISIONS};
-use crate::support::START;
+use crate::tree::lifecycle_support::{Erase, NODES, REVISIONS};
+use crate::tree::support::START;
 use sc_testdb::statements::StatementLog;
 
 pub const LIMIT: u32 = 50;

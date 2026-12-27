@@ -1,8 +1,8 @@
 //! AZ-3798: `scrub run` and `scrub status` through the real handler with a scripted `Scrubber`.
 
-mod key_support;
-mod scrub_support;
-mod support;
+use crate::key_support;
+use crate::scrub_support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;

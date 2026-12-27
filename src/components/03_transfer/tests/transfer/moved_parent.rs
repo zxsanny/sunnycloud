@@ -6,9 +6,9 @@
 use contracts::CommitServiceError;
 use uuid::Uuid;
 
-use crate::commit_support::commit_request;
-use crate::put_support::{Upload, content};
-use crate::start_support::{MIB, Rig, request, started};
+use crate::transfer::commit_support::commit_request;
+use crate::transfer::put_support::{Upload, content};
+use crate::transfer::start_support::{MIB, Rig, request, started};
 
 const NAME: &str = "f.txt";
 
@@ -47,7 +47,7 @@ impl Rig {
                 .fetch_one(&mut conn)
                 .await
                 .expect("node parent");
-        crate::start_support::close(conn).await;
+        crate::transfer::start_support::close(conn).await;
         parent
     }
 }

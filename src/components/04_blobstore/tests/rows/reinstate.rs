@@ -7,7 +7,7 @@ use sc_db::{RunError, Scope};
 use sunnycloud_blobstore::blob_path;
 use uuid::Uuid;
 
-use crate::support::{Rig, Stop, account, committed_blob};
+use crate::rows::support::{Rig, Stop, account, committed_blob};
 
 async fn queue(rig: &Rig, a: Uuid, blob: Uuid) {
     rig.api

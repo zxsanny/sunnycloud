@@ -11,7 +11,7 @@ use tokio::sync::Barrier;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
-use crate::support::{Rig, run_to_done};
+use crate::scrub::support::{Rig, run_to_done};
 
 /// Holds the sweeper's batch after its files are parked and before its rows are settled.
 struct HoldSettle {

@@ -3,7 +3,7 @@
 
 use contracts::TreeServiceError;
 
-use crate::mutation_support::Tree;
+use crate::tree::mutation_support::Tree;
 
 /// `create_folder_refuses_each_forbidden_name_and_writes_nothing`,
 /// `create_folder_stores_each_permitted_name_with_its_exact_spelling`, `a_name_differing_only_in_case_conflicts`

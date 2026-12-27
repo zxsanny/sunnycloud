@@ -10,9 +10,9 @@ use contracts::{CommitServiceError, Janitor};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::commit_support::commit_request;
-use crate::put_support::{Upload, content};
-use crate::start_support::{Rig, close, request, started};
+use crate::transfer::commit_support::commit_request;
+use crate::transfer::put_support::{Upload, content};
+use crate::transfer::start_support::{Rig, close, request, started};
 
 const ROUNDS: usize = 500;
 const SIZE: usize = 1024;

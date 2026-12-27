@@ -2,7 +2,7 @@
 //! configured timeout, and provider calls reach only what the rules allow. Real PostgreSQL, the manual clock
 //! and real providers on local ports (one of them the canary that must receive nothing).
 
-mod support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 

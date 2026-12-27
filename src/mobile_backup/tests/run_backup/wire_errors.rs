@@ -8,7 +8,7 @@ use mobile_backup::{
 };
 use sync_core::SyncError;
 
-use crate::support::{Rig, ctx};
+use crate::run_backup::support::{Rig, ctx};
 
 const LARGE: usize = 2 * 1024 * 1024 + 1;
 const SMALL: usize = 1024;

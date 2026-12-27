@@ -9,7 +9,7 @@ use sc_db::Scope;
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::support::{
+use crate::media::support::{
     API, DerivedRow, Fixture, JobRow, account_with_revision, blob, derived, job, worker_status,
 };
 

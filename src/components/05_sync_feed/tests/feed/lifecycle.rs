@@ -13,10 +13,10 @@ use sqlx::Connection;
 use sunnycloud_sync_feed::PgFeedLifecycle;
 use uuid::Uuid;
 
-use crate::hold_support::{Rig, config, cursor, ms, outcome, principal};
-use crate::marker_double::MarkerDouble;
-use crate::support::{Fixture, START, account};
-use crate::system_scope_repo::initialize_in_system_scope;
+use crate::feed::hold_support::{Rig, config, cursor, ms, outcome, principal};
+use crate::feed::marker_double::MarkerDouble;
+use crate::feed::support::{Fixture, START, account};
+use crate::feed::system_scope_repo::initialize_in_system_scope;
 
 const CLOCK_SECONDS: i64 = 1_794_052_800;
 

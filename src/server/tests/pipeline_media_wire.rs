@@ -9,9 +9,8 @@
 //! test clock instead of a wait.
 #![cfg(feature = "test-clock")]
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::serve_support;
 
 use std::collections::BTreeSet;
 

@@ -5,9 +5,9 @@
 use contracts::{BlockAck, UploadError};
 use sc_ids::BLOCK_SIZE;
 
-use crate::put_support::{Upload, bit, spawn_put};
-use crate::start_ports::DurableFault;
-use crate::start_support::{Rig, transfer_config};
+use crate::transfer::put_support::{Upload, bit, spawn_put};
+use crate::transfer::start_ports::DurableFault;
+use crate::transfer::start_support::{Rig, transfer_config};
 
 const TWO_MIB: u64 = BLOCK_SIZE as u64;
 const EIGHT_MIB: usize = 4 * BLOCK_SIZE;

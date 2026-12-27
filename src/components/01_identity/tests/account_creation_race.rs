@@ -2,7 +2,7 @@
 //! iterations a fresh invite is redeemed by 2, then 16, distinct provider identities whose `complete` calls are
 //! released together by a barrier and run on separate pool connections, with the real hooks of 02, 05 and 07a.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 

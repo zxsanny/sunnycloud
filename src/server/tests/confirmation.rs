@@ -1,6 +1,6 @@
 //! AC-5: the destructive-command guard.
 
-mod support;
+use crate::support;
 
 use support::Harness;
 

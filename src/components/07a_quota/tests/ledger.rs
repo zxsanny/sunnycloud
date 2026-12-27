@@ -1,7 +1,7 @@
 //! AC-1, AC-2, AC-5 and AC-8 of the quota ledger, plus the contract's extreme inputs, the missing-row outcome
 //! and account scoping. Every ledger call runs in a transaction of its own unless a test says otherwise.
 
-mod support;
+use crate::support;
 
 use contracts::{QuotaLedger, QuotaLedgerError, Reserved};
 use sqlx::Connection;

@@ -70,7 +70,7 @@ fn derive_client_key_is_equal_across_processes() {
     let output = std::process::Command::new(exe)
         .args([
             "--exact",
-            "derive_client_key_is_equal_across_processes",
+            "hashing::derive_client_key_is_equal_across_processes",
             "--nocapture",
         ])
         .env(CHILD_ENV, "1")

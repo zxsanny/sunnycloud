@@ -1,7 +1,7 @@
 //! AZ-3819 AC-1 (IT-07-7): `view` and `quota_view` return the caller's own account only, from the real 01, 02
 //! and 07a on a real PostgreSQL.
 
-mod support;
+use crate::support;
 
 use contracts::{AccountService, IdentityView, PrincipalKind, Role};
 use support::account_data::{linked_identity, live_file, root};

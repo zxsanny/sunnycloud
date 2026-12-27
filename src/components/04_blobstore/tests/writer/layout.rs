@@ -7,7 +7,7 @@ use contracts::BlobWriter;
 use sunnycloud_blobstore::{FORMAT_VERSION, HEADER_LEN, Header};
 use uuid::Uuid;
 
-use crate::support::{MIB, Rig, created, data, decrypt, marker, seed_of, write_shuffled};
+use crate::writer::support::{MIB, Rig, created, data, decrypt, marker, seed_of, write_shuffled};
 
 const SIZES: [usize; 7] = [0, 1, 65_535, 65_536, 65_537, 2 * MIB, 5 * MIB + 7];
 

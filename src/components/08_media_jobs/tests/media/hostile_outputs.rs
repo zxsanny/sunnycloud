@@ -15,8 +15,8 @@ use futures_util::StreamExt;
 use media_shared::types::JobKind;
 use uuid::Uuid;
 
-use crate::accept_support::{Accept, WORKER, meta, webp};
-use crate::queue_support::config;
+use crate::media::accept_support::{Accept, WORKER, meta, webp};
+use crate::media::queue_support::config;
 
 const KIB: u64 = 1024;
 const MIB: u64 = 1024 * KIB;

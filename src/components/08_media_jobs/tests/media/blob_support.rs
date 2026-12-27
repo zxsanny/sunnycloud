@@ -22,7 +22,7 @@ use sunnycloud_blobstore::{
 };
 use uuid::Uuid;
 
-use crate::support::{Fixture, load_settings};
+use crate::media::support::{Fixture, load_settings};
 
 /// A 1x1 lossless WebP.
 pub const WEBP: [u8; 34] = [

@@ -2,7 +2,7 @@
 
 use contracts::BlobWriter;
 
-use crate::support::{MIB, Rig, blocks_of, consume, data, shuffled};
+use crate::reader::support::{MIB, Rig, blocks_of, consume, data, shuffled};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn blobs_of_every_chunk_edge_size_read_back_to_the_source_bytes_and_hash() {

@@ -4,8 +4,8 @@ use contracts::{Staged, UploadError};
 use sc_ids::hash_block;
 use uuid::Uuid;
 
-use crate::put_support::content;
-use crate::start_support::{MIB, Rig, request, started};
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, Rig, request, started};
 
 #[tokio::test]
 async fn stage_small_zero_one_and_two_mib_are_staged_with_completed_rows() {

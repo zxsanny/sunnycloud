@@ -1,6 +1,6 @@
 //! AC-1: the paged listing with usage.
 
-mod support;
+use crate::support;
 
 use contracts::{AccountStatus, AdminService, AdminUserView, Page, Role, SignInCheck};
 use sc_clock::Timestamp;

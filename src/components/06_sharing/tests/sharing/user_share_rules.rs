@@ -13,7 +13,7 @@ use sunnycloud_sharing::{PgShareGuard, PgShareLifecycle};
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-use crate::user_share_support::World;
+use crate::sharing::user_share_support::World;
 
 const WAITING_FOR_A_LOCK: &str = "SELECT count(*) FROM pg_stat_activity \
     WHERE datname = current_database() AND wait_event_type = 'Lock'";

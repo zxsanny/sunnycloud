@@ -7,7 +7,7 @@ use contracts::{Fault, Mail, Mailer, ShareEmail, ShareRole, UserShareService, as
 use sunnycloud_sharing::ShareMail;
 use uuid::Uuid;
 
-use crate::user_share_support::World;
+use crate::sharing::user_share_support::World;
 
 const SITE: &str = "https://cloud.example.test/";
 

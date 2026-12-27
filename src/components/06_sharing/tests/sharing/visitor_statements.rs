@@ -8,8 +8,8 @@ use sc_ids::RawToken;
 use sc_testdb::statements::StatementLog;
 use sunnycloud_sharing::PgShareService;
 
-use crate::harness::Harness;
-use crate::visitor_support::{VISITOR, cases, malformed_tokens, unknown_token};
+use crate::sharing::harness::Harness;
+use crate::sharing::visitor_support::{VISITOR, cases, malformed_tokens, unknown_token};
 
 /// The data statements of one `open`, with its answer.
 async fn logged_open(

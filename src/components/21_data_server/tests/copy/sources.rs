@@ -4,8 +4,8 @@
 use contracts::Holder;
 use uuid::Uuid;
 
-use crate::link::Down;
-use crate::support::{Env, data, settings};
+use crate::copy::link::Down;
+use crate::copy::support::{Env, data, settings};
 
 #[tokio::test]
 async fn the_next_listed_source_takes_over_and_an_unlisted_one_is_never_asked() {

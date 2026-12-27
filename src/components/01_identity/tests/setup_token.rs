@@ -2,7 +2,7 @@
 //! replacement, expiry and the account-present refusal, FT-P-78) and concurrent setup redemptions (FT-N-21), with
 //! the real hooks of 02, 05 and 07a on PostgreSQL 18, the manual clock and the in-process provider.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;

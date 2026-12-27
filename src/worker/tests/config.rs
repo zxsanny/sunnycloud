@@ -6,7 +6,7 @@ use std::time::Duration;
 use sc_config::{ConfigError, Reason};
 use sunnycloud_worker::{WorkerError, load_settings, ops_addr};
 
-mod support;
+use crate::support;
 
 use support::{TOKEN, TokenFile, token_env};
 

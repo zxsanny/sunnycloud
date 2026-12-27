@@ -6,9 +6,7 @@
 //! The poll asserted as held is first proven parked: `max_holds_per_principal` is 1. AC-1 sets
 //! `feed_safety_recheck` above its 5 s bound, so only the notifier can deliver the change in time (Risk 1).
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
 
 use std::time::{Duration, Instant};
 

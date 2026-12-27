@@ -13,7 +13,7 @@ use futures_core::Stream;
 use sc_ids::{BLOCK_SIZE, Hash32, hash_block};
 use uuid::Uuid;
 
-use crate::start_support::{MIB, Rig, request, started};
+use crate::transfer::start_support::{MIB, Rig, request, started};
 
 /// A body of fixed pieces; `taken` counts the bytes the service pulled out of it.
 struct Pieces {
@@ -135,7 +135,7 @@ impl Rig {
         .fetch_one(&mut conn)
         .await
         .expect("session blob");
-        crate::start_support::close(conn).await;
+        crate::transfer::start_support::close(conn).await;
         blob
     }
 
@@ -158,7 +158,7 @@ impl Rig {
         .fetch_one(&mut conn)
         .await
         .expect("session row");
-        crate::start_support::close(conn).await;
+        crate::transfer::start_support::close(conn).await;
         row
     }
 
@@ -184,7 +184,7 @@ impl Rig {
         .fetch_one(&mut conn)
         .await
         .expect("blob key");
-        crate::start_support::close(conn).await;
+        crate::transfer::start_support::close(conn).await;
         let size = i64::try_from(len).expect("size");
         let mut stream = self
             .reader

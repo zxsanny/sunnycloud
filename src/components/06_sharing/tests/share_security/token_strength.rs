@@ -16,13 +16,13 @@ use sqlx::{Connection, PgConnection};
 use sunnycloud_sharing::SHARE_TOKEN_PREFIX;
 use tracing::Level;
 
-use crate::chi_square::{statistic, uniform_not_rejected};
-use crate::corpora::{BODY_LEN, Guess, passwords, plaintext_forms, token_corpus};
-use crate::harness::Harness;
-use crate::link_factory::{FactoryLink, LinkFactory};
-use crate::logs::LogCapture;
-use crate::owner_support::link_rows_as_text;
-use crate::visitor_support::VISITOR;
+use crate::share_security::chi_square::{statistic, uniform_not_rejected};
+use crate::share_security::corpora::{BODY_LEN, Guess, passwords, plaintext_forms, token_corpus};
+use crate::share_security::harness::Harness;
+use crate::share_security::link_factory::{FactoryLink, LinkFactory};
+use crate::share_security::logs::LogCapture;
+use crate::share_security::owner_support::link_rows_as_text;
+use crate::share_security::visitor_support::VISITOR;
 
 const LINKS: usize = 10_000;
 const VISITED: usize = 60;

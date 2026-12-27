@@ -4,9 +4,7 @@
 //! scheduler (AC-5) and the scheduled receipt janitor (AC-6) are proved by the component tests `batch_commit.rs`,
 //! `batch_replay.rs`, `real_plan.rs`, `reaper.rs` and `receipt_janitor.rs` in `03_transfer`.
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
 
 use pipeline_support::{File, Pipeline, entries, entry};
 use serde_json::Value;

@@ -4,7 +4,7 @@
 use sqlx::{Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::harness::{Harness, account_with_file, link};
+use crate::sharing::harness::{Harness, account_with_file, link};
 
 async fn link_ids(conn: &mut PgConnection) -> Vec<Uuid> {
     sqlx::query_scalar("SELECT id FROM share_links ORDER BY id")

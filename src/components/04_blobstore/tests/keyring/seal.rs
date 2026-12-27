@@ -6,7 +6,7 @@ use contracts::{BlobError, SealedSecret, SecretSealer};
 use sunnycloud_blobstore::DataKey;
 use uuid::Uuid;
 
-use crate::support::{Env, KEY_ONE};
+use crate::keyring::support::{Env, KEY_ONE};
 
 const TOKEN: &[u8] = b"1//refresh-token-LLLL2222";
 

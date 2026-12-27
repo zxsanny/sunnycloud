@@ -1,6 +1,6 @@
 //! AC-6: the session state check (one job in flight, `Busy`, `cancel`, repeated `hello`).
 
-mod common;
+use crate::common;
 
 use common::*;
 use media_shared::decoder_protocol::{

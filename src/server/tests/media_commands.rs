@@ -1,6 +1,6 @@
 //! AZ-3805: `admin media-requeue` and `admin media-stats` through the real handler with a recording `MediaAdmin`.
 
-mod support;
+use crate::support;
 
 use std::sync::{Arc, Mutex};
 

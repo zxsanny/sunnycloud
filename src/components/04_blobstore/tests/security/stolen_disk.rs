@@ -13,8 +13,8 @@ use contracts::{BlobWriter, ByteStream, EpochMarker, StreamError};
 use futures_core::Stream;
 use sunnycloud_blobstore::FileEpochMarker;
 
-use crate::kit::{KNOWN, hits, key_forms, marked, marker, store};
-use crate::support::{KEY, MIB, Rig};
+use crate::security::kit::{KNOWN, hits, key_forms, marked, marker, store};
+use crate::security::support::{KEY, MIB, Rig};
 
 const SEEDS: [u64; 4] = [20_261_103, 1, 2, 3];
 

@@ -1,6 +1,6 @@
 //! AZ-3869 AC-2 (hash-verified input, AC-72 worker side) and AC-3 (size limits, IT-09-7).
 
-mod api_support;
+use crate::api_support;
 
 use std::fs::File;
 use std::time::Duration;

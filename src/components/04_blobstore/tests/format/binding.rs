@@ -4,7 +4,7 @@
 use contracts::BlobError;
 use sunnycloud_blobstore::{BlobLayout, CHUNK_SIZE, ChunkCipher, FormatError};
 
-use crate::support::{blob_id, cipher, key, other_blob_id, plaintext, prefix};
+use crate::format::support::{blob_id, cipher, key, other_blob_id, plaintext, prefix};
 
 fn sealed_middle_chunk() -> (Vec<u8>, BlobLayout) {
     let size = 4 * CHUNK_SIZE + 10;
@@ -61,7 +61,7 @@ fn a_chunk_opened_with_the_flag_flipped_is_corrupt() {
 #[test]
 fn a_chunk_opened_under_another_key_or_prefix_is_corrupt() {
     let (sealed, _) = sealed_middle_chunk();
-    let other_key = crate::support::KEY_BYTES.map(|byte| byte ^ 1);
+    let other_key = crate::format::support::KEY_BYTES.map(|byte| byte ^ 1);
     let mut prefix_changed = prefix();
     prefix_changed[0] ^= 1;
 

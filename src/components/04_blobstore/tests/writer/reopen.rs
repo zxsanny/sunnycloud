@@ -6,7 +6,7 @@ use bytes::Bytes;
 use contracts::{BlobError, BlobWriter};
 use uuid::Uuid;
 
-use crate::support::{MIB, Rig, block_bytes, blocks_of, created, decrypt};
+use crate::writer::support::{MIB, Rig, block_bytes, blocks_of, created, decrypt};
 
 async fn write(rig: &Rig, handle: &contracts::BlobHandle, source: &[u8], index: u32) {
     let token = rig

@@ -13,10 +13,10 @@ use sunnycloud_sharing::PgShareService;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-use crate::corpora::{Seeded, passwords};
-use crate::harness::Harness;
-use crate::owner_support::account_with_root;
-use crate::visitor_support::{current_hash, named_file};
+use crate::share_security::corpora::{Seeded, passwords};
+use crate::share_security::harness::Harness;
+use crate::share_security::owner_support::account_with_root;
+use crate::share_security::visitor_support::{current_hash, named_file};
 
 const HOUR_SECS: u64 = 3600;
 const MAX_TTL_SECS: u64 = 365 * 24 * HOUR_SECS;

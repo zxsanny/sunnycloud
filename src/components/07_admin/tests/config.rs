@@ -1,6 +1,6 @@
 //! AC-1: the admin section binds with its defaults, and the deadline range refuses a start.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

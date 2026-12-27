@@ -5,7 +5,7 @@
 use sc_ids::RawToken;
 use sunnycloud_sharing::SHARE_TOKEN_PREFIX;
 
-use crate::visitor_support::presented;
+use crate::share_security::visitor_support::presented;
 
 /// One password per line; no line has leading or trailing blanks.
 const PASSWORD_CORPUS: &str = include_str!("password_corpus.txt");

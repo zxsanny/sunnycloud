@@ -8,8 +8,8 @@ use contracts::{BlockAck, UploadError};
 use sc_ids::{BLOCK_SIZE, hash_block};
 use uuid::Uuid;
 
-use crate::put_support::{NINE_MIB, content};
-use crate::start_support::{MIB, Rig, TTL};
+use crate::transfer::put_support::{NINE_MIB, content};
+use crate::transfer::start_support::{MIB, Rig, TTL};
 
 const TWO_MIB: u64 = BLOCK_SIZE as u64;
 
@@ -187,7 +187,7 @@ async fn put_block_an_unknown_foreign_or_expired_session_is_not_found() {
     let upload = rig.upload(NINE_MIB, 6).await;
     let block = upload.block(0).to_vec();
     let hash = upload.hash(0);
-    let (stream, _) = crate::put_support::body(&block, BLOCK_SIZE);
+    let (stream, _) = crate::transfer::put_support::body(&block, BLOCK_SIZE);
 
     // Act
     let (unknown, _) = rig.put_raw(Uuid::new_v4(), 0, hash, &block, TWO_MIB).await;

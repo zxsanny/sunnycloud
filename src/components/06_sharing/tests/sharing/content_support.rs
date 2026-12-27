@@ -19,8 +19,8 @@ use sunnycloud_testkit::StateGuard;
 use sunnycloud_tree::{PgTreeMaintenance, PgTreeService};
 use uuid::Uuid;
 
-use crate::harness::Harness;
-use crate::owner_support::account_with_root;
+use crate::sharing::harness::Harness;
+use crate::sharing::owner_support::account_with_root;
 
 const PURGE_LIMIT: u32 = 100;
 /// What `new_file` and `edit` publish: a one-byte text file.

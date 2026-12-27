@@ -13,8 +13,8 @@ use sc_ids::{Hash32, hash_block};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::put_support::body;
-use crate::start_support::{Rig, close};
+use crate::transfer::put_support::body;
+use crate::transfer::start_support::{Rig, close};
 
 /// `blob_id, declared_size, block_count, reserved_bytes, received, block_hashes`.
 type RowColumns = (Uuid, i64, i32, i64, Vec<u8>, Vec<u8>);

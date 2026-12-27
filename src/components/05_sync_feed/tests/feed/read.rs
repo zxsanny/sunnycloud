@@ -11,9 +11,9 @@ use sqlx::Connection;
 use sunnycloud_sync_feed::{PgFeedReader, PgFeedStamp};
 use uuid::Uuid;
 
-use crate::read_support::{EPOCH, FILE_HASH_BYTE, FILE_SIZE, cursor, feed_config, scenario};
-use crate::stamp::account_with_nodes;
-use crate::support::{self, Fixture};
+use crate::feed::read_support::{EPOCH, FILE_HASH_BYTE, FILE_SIZE, cursor, feed_config, scenario};
+use crate::feed::stamp::account_with_nodes;
+use crate::feed::support::{self, Fixture};
 
 fn seqs(page: &ChangePage) -> Vec<i64> {
     page.items.iter().map(|item| item.seq).collect()

@@ -4,7 +4,7 @@
 //! revoke still deletes it with a warning; AC-3 connect and disconnect each write one mandatory event with ids only,
 //! and a failing audit insert fails the change and leaves the connection as it was.
 
-mod support;
+use crate::support;
 
 use contracts::{DriveConnectionService, DriveGrantRevoker};
 use support::drive::{consent, drive_world, stored_row};

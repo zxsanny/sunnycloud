@@ -1,11 +1,9 @@
 //! AC-1 of AZ-3961: `hash_file` gives the block hashes and file hash of the shared vector file, for generated
 //! sources and for a file on disk, and reports progress in bytes.
 
-mod connect_support;
-mod hash_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::hash_support;
+use crate::support;
+use crate::tree_support;
 
 use std::sync::Arc;
 

@@ -5,8 +5,8 @@ use mobile_backup::{BackupOutcome, RunError, Trigger};
 use sync_core::SyncError;
 use uuid::Uuid;
 
-use crate::support::server::ROOT;
-use crate::support::{LABEL, Rig};
+use crate::run_backup::support::server::ROOT;
+use crate::run_backup::support::{LABEL, Rig};
 
 const LARGE: usize = 2 * 1024 * 1024 + 1;
 const SMALL: usize = 1024;

@@ -1,6 +1,6 @@
 //! AZ-4845: the activity log for administrators over real audit rows and real accounts on PostgreSQL.
 
-mod support;
+use crate::support;
 
 use std::net::IpAddr;
 use std::sync::Arc;

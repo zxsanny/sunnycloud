@@ -4,7 +4,7 @@ use sc_error::{BusinessError, BusinessParams, DomainError, ErrorCode};
 use serde_json::Value;
 use sunnycloud_server::{Class, CliError, Outcome};
 
-use crate::common::words;
+use crate::cli_suite::common::words;
 use crate::support::{COMMANDS, Harness, answer};
 
 fn owner_refusal() -> CliError {

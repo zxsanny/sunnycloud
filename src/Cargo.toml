@@ -105,7 +105,7 @@ let_underscore_must_use = "deny"
 
 # Tests run unoptimised, and so do nearly all libraries: optimising every library took more than half of the CPU time of a
 # full build. Workspace crates stay at opt-level 0 so line coverage keeps its meaning. Line tables are enough for panic
-# backtraces and cut the compile and link time of the 400+ test binaries; the libraries have none.
+# backtraces and cut the compile and link time of the test programs; the libraries have none.
 [profile.dev]
 debug = "line-tables-only"
 

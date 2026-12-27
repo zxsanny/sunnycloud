@@ -10,9 +10,9 @@ use contracts::{
 use media_api::Priority;
 use media_shared::types::{Disposition, JobKind, Lane};
 
-use crate::accept_support::{Accept, WORKER};
-use crate::queue_support::{ATTEMPTS, LEASE, Queue, config, hash};
-use crate::support::Fixture;
+use crate::media::accept_support::{Accept, WORKER};
+use crate::media::queue_support::{ATTEMPTS, LEASE, Queue, config, hash};
+use crate::media::support::Fixture;
 
 #[derive(Default)]
 struct Recorder(Mutex<Vec<ThumbEvent>>);

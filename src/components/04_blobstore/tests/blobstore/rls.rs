@@ -6,7 +6,7 @@ use sc_db::{DbError, RunError, Scope};
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::support::{API, Fixture, account, blob, gc_row};
+use crate::blobstore::support::{API, Fixture, account, blob, gc_row};
 
 const COUNTS: &str = "SELECT (SELECT count(*) FROM blobs), (SELECT count(*) FROM blob_gc)";
 const FOREIGN_COUNTS: &str = "SELECT (SELECT count(*) FROM blobs WHERE account_id <> $1), \

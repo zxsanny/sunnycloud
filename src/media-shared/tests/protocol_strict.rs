@@ -1,7 +1,7 @@
 //! AC-3: strict parsing in both directions: unknown fields and enumeration values, bad UTF-8,
 //! malformed JSON, free text in a `Plan`, the wrong role.
 
-mod common;
+use crate::common;
 
 use common::*;
 use media_shared::decoder_protocol::{

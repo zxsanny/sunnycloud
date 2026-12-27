@@ -2,7 +2,4 @@
 //! `list_users` runs two data statements. The load scenarios were removed with the perf tier (owner decision
 //! 2026-12-03).
 
-#[path = "../support/mod.rs"]
-mod support;
-
 mod listing;

@@ -1,6 +1,6 @@
 //! AZ-3871 AC-2, memory part. Its own test binary, so no other test shares the process while RSS is measured.
 
-mod decoder_support;
+use crate::decoder_support;
 
 use std::future::pending;
 

@@ -8,8 +8,8 @@ use contracts::{
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::mutation_support::close;
-use crate::shared_support::{World, share};
+use crate::tree::mutation_support::close;
+use crate::tree::shared_support::{World, share};
 
 fn names(items: &[NodeView]) -> Vec<&str> {
     items.iter().map(|item| item.name.as_str()).collect()

@@ -5,8 +5,8 @@
 use contracts::{ByteRange, CopySource as _, CopySourceError, Holder, StoredBlobs as _};
 use uuid::Uuid;
 
-use crate::link::read_all;
-use crate::support::{Env, data};
+use crate::copy::link::read_all;
+use crate::copy::support::{Env, data};
 
 #[tokio::test]
 async fn the_wanted_list_pages_in_id_order_with_stored_lengths_and_the_main_server_as_holder() {
@@ -140,7 +140,7 @@ async fn files_of_an_account_being_deleted_are_neither_listed_nor_handed_out() {
     let env = Env::new().await;
     let ds = env.data_server("ds").await;
     let kept = env.committed(&data(84, 6_000)).await;
-    let leaving = crate::support::account(&env.db).await;
+    let leaving = crate::copy::support::account(&env.db).await;
     let removed = env.committed_for(leaving, &data(85, 6_000)).await;
     env.db
         .admin_exec(&format!(

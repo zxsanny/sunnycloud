@@ -14,7 +14,7 @@ use std::sync::Arc;
 use contracts::{StartUploadOutcome, UploadService};
 use uuid::Uuid;
 
-use crate::start_support::{GIB, Rig, request};
+use crate::transfer::start_support::{GIB, Rig, request};
 
 /// Each account's started sessions and refusals by name.
 #[derive(Debug, Default)]

@@ -1,11 +1,10 @@
 //! AC-4, AC-5 (the pacing rule) and AC-6 of AZ-3961: a changed source is detected, the CPU share paces the run,
 //! and memory stays at one block buffer.
 
-mod connect_support;
-mod hash_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::connect_support;
+use crate::hash_support;
+use crate::support;
+use crate::tree_support;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

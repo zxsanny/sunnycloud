@@ -12,8 +12,8 @@ use sc_clock::Timestamp;
 use sunnycloud_blobstore::{OrphanHook, OrphanHookPoint, OrphanStats};
 use uuid::Uuid;
 
-use crate::rows::START;
-use crate::support::{AGE, Scene, blob_id};
+use crate::orphan_sweeper::rows::START;
+use crate::orphan_sweeper::support::{AGE, Scene, blob_id};
 
 fn system_time(at: Timestamp) -> SystemTime {
     let micros = u64::try_from(at.as_unix_micros()).expect("a timestamp after the epoch");

@@ -1,6 +1,6 @@
 //! AC-1 (NFT-SEC-38): planted secrets and personal data never reach the output.
 
-mod common;
+use crate::common;
 
 use common::{capture, config};
 use sc_observability::{LogFormat, log_debug, log_error, log_info, log_warn, request_span};

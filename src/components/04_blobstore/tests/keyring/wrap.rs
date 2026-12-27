@@ -7,7 +7,7 @@ use contracts::BlobError;
 use sunnycloud_blobstore::{DATA_KEY_LEN, DataKey};
 use uuid::Uuid;
 
-use crate::support::{Env, KEY_ONE};
+use crate::keyring::support::{Env, KEY_ONE};
 
 #[tokio::test]
 async fn a_wrap_is_bound_to_its_blob_and_key_id_and_damaged_wraps_a_foreign_ring_and_an_unverified_keyring_yield_no_key()

@@ -4,11 +4,6 @@
 //! nothing; production is refused with nothing written. AZ-4311 AC-1 end to end: the one effect queues each
 //! user's photo under that user's account.
 
-#[allow(dead_code)]
-#[path = "../../../01_identity/tests/support/provider.rs"]
-mod provider;
-#[path = "../support/mod.rs"]
-mod support;
 mod world;
 
 use contracts::{DevSeed, DevSeedError};

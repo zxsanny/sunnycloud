@@ -1,8 +1,8 @@
 //! A partly configured provider (AC-5): the section built from settings refuses the start naming every key the
 //! provider lacks, a whole provider starts, and a secret given as a plain variable names the file form.
 
-mod config_loader;
-mod support;
+use crate::config_loader;
+use crate::support;
 
 use config_loader::{missing, sources};
 use sc_config::{ApiSettings, ConfigSources, Environment, load};

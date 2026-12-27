@@ -2,7 +2,7 @@
 //! sent. The squatters are real sockets that count what they receive.
 #![cfg(unix)]
 
-mod common;
+use crate::common;
 
 use std::fs::{self, DirBuilder};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt, symlink};

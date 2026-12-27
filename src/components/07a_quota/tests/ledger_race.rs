@@ -1,7 +1,7 @@
 //! AC-3: 100 concurrent reservations of 50 GiB against a 1 TiB limit, each in a transaction of its own on its own
 //! pool connection, while a reader samples the row every 5 ms.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

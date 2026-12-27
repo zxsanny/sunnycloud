@@ -3,7 +3,7 @@
 
 use contracts::{Placement, RestoreError};
 
-use crate::restore_support::{Restore, hours_ago, micros_after};
+use crate::tree::restore_support::{Restore, hours_ago, micros_after};
 
 #[tokio::test]
 async fn a_preview_returns_what_the_restore_then_does_and_changes_nothing() {

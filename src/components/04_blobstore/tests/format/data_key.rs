@@ -2,7 +2,7 @@
 
 use sunnycloud_blobstore::{DATA_KEY_LEN, DataKey};
 
-use crate::support::KEY_BYTES;
+use crate::format::support::KEY_BYTES;
 
 #[test]
 fn a_generated_key_is_256_random_bits_and_differs_each_time() {

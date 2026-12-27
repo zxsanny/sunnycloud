@@ -8,10 +8,12 @@ use sc_ids::{FileHash, Hash32};
 use sunnycloud_tree::MAX_LOOKUP_HASHES;
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::publish_support::{existing, hash_of, new_file};
-use crate::reader_support::{publish_file, reader};
-use crate::revision_support::{DELETED, DEVICE_FILES, REPLACED, dataset, meta_of, publish_all};
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{existing, hash_of, new_file};
+use crate::tree::reader_support::{publish_file, reader};
+use crate::tree::revision_support::{
+    DELETED, DEVICE_FILES, REPLACED, dataset, meta_of, publish_all,
+};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_hash_batch_matches_current_revisions_of_live_files_only_and_1001_hashes_are_too_many() {

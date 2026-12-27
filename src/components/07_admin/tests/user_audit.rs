@@ -1,6 +1,6 @@
 //! AC-4: the four changes of AC-2 and AC-3 leave four `admin_action` rows with ids only.
 
-mod support;
+use crate::support;
 
 use contracts::{AccountState, AdminService, Role};
 use support::harness::{Harness, admin_actor, principal};

@@ -16,9 +16,7 @@
 //! The case is ignored by default: it runs in the release CI job `pipelines-large` with the other 1 GiB cases (owner
 //! decision 2026-11-18).
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};

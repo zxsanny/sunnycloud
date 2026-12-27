@@ -7,5 +7,5 @@ mod cycle;
 mod pause;
 mod races;
 mod rate;
-mod support;
+pub(crate) mod support;
 mod termination;

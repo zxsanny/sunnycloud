@@ -2,8 +2,8 @@
 
 use mobile_backup::Trigger;
 
-use crate::support::server::ROOT;
-use crate::support::{LABEL, Rig};
+use crate::run_backup::support::server::ROOT;
+use crate::run_backup::support::{LABEL, Rig};
 
 #[tokio::test]
 async fn the_folder_is_created_once_its_id_is_kept_in_cursor_and_later_runs_reuse_it() {

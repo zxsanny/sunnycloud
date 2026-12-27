@@ -1,9 +1,8 @@
 //! AZ-4743 and AZ-4742 end to end: the real binary as the main server and, as a second process, as the program on a
 //! member's computer, joined with a code from the Account page's route and talking to the server over HTTP.
 
-mod pipeline_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::serve_support;
 
 use std::path::Path;
 use std::process::{Command, Stdio};

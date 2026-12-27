@@ -5,8 +5,7 @@
 //! installed on the test's thread, and a scoped default races with the callsite interest cache when other tests
 //! run in parallel.
 
-#[path = "feed/probe_clock.rs"]
-mod probe_clock;
+use crate::feed::probe_clock;
 
 use std::collections::BTreeSet;
 use std::io;

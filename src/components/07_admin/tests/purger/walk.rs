@@ -8,7 +8,7 @@ use sc_testdb::START;
 use sqlx::Connection;
 
 use crate::purge_support::probes::{deleted_audits, state};
-use crate::walk_support::{Answer, Walker};
+use crate::purger::walk_support::{Answer, Walker};
 
 const FREE: Duration = Duration::ZERO;
 

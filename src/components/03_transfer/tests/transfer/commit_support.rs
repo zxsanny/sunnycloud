@@ -6,8 +6,8 @@ use sc_clock::Timestamp;
 use sc_ids::{FileHash, FileHasher, Hash32};
 use uuid::Uuid;
 
-use crate::put_support::Upload;
-use crate::start_support::{Rig, close, request, started};
+use crate::transfer::put_support::Upload;
+use crate::transfer::start_support::{Rig, close, request, started};
 
 /// The device that names conflict copies in these tests.
 pub const DEVICE: &str = "phone-2";

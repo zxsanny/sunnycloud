@@ -1,6 +1,6 @@
 //! AC-3: every call ends at the request timeout, and a late answer reaches nobody.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

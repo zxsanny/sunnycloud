@@ -1,7 +1,7 @@
 //! AC-3, system scope: the API role sees the rows of every account. `Db::run_system` is the only way to set the
 //! scope, and `scripts/ci/check-db-gates.sh` admits a call only from a file on `run-system-allowlist.txt`.
 
-use crate::rls::two_accounts;
+use crate::blobstore::rls::two_accounts;
 
 const COUNTS: &str = "SELECT (SELECT count(*) FROM blobs), (SELECT count(*) FROM blob_gc)";
 

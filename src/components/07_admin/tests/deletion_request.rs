@@ -2,7 +2,7 @@
 //! token and a wrong confirmation without changing anything, and otherwise marks the account `deleting`, ends
 //! its access and leaves its data for the purger. Real 01, 02 and 07a on a real PostgreSQL.
 
-mod support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 

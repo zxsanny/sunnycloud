@@ -2,7 +2,7 @@
 //! as the other kinds, the client secret the code exchange carries, and the provider list. Real PostgreSQL, the
 //! manual clock and the in-process provider answering as Apple does; the team key is generated at run time.
 
-mod support;
+use crate::support;
 
 use std::collections::HashMap;
 use std::time::Duration;

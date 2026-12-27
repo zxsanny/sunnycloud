@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
-use crate::copy_support::Env;
-use crate::support::{DAY, Server, files, mark_deleting, new_account, step, sweep};
+use crate::removal::copy_support::Env;
+use crate::removal::support::{DAY, Server, files, mark_deleting, new_account, step, sweep};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_empty_partial_or_unreadable_view_marks_nothing_as_gone() {

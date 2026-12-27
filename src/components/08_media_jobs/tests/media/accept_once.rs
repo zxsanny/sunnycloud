@@ -8,9 +8,9 @@ use std::sync::atomic::AtomicBool;
 use contracts::{AcceptOutcome, DerivedKind, WorkerJobError};
 use media_shared::types::{JobKind, Lane};
 
-use crate::accept_doubles::FailingRegistry;
-use crate::accept_support::{Accept, WORKER, body, meta, webp};
-use crate::queue_support::{LEASE, config};
+use crate::media::accept_doubles::FailingRegistry;
+use crate::media::accept_support::{Accept, WORKER, body, meta, webp};
+use crate::media::queue_support::{LEASE, config};
 
 /// The surplus rows: state `gc_pending`, reason `derived_removed`, due now.
 fn surplus() -> (String, Option<String>, Option<bool>) {

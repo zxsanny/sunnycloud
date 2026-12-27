@@ -6,11 +6,11 @@
 use contracts::{Cursor, NodeState, PublishOutcome, TreeMaintenance};
 use uuid::Uuid;
 
-use crate::conflict_support::{Done, publish_as};
-use crate::maintenance_support::{Maint, config};
-use crate::mutation_support::Tree;
-use crate::publish_support::{existing, new_file};
-use crate::support::START;
+use crate::tree::conflict_support::{Done, publish_as};
+use crate::tree::maintenance_support::{Maint, config};
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{existing, new_file};
+use crate::tree::support::START;
 
 /// `R/A/B/f` and `R/A/B/g`, each file with one revision: `(A, B, f, g)`.
 async fn subtree(tree: &Tree, blobs: &[Uuid]) -> (Uuid, Uuid, Done, Done) {

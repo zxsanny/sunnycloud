@@ -13,7 +13,7 @@ use sc_testdb::{MIGRATOR, START};
 use sunnycloud_blobstore::FileBlobWriter;
 use uuid::Uuid;
 
-use crate::support::{MIB, Rig};
+use crate::security::support::{MIB, Rig};
 
 pub const BLOCK: usize = 2 * MIB;
 pub const KNOWN: &str = "PASSWORD=hunter2";

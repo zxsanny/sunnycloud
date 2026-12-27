@@ -1,6 +1,6 @@
 //! AC-4: no daemon, then a daemon; the client reconnects on its own with a backoff.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

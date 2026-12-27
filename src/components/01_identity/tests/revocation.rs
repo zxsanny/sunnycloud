@@ -2,7 +2,7 @@
 //! `authenticate` then fails. Time is the manual clock, advanced 20 ms per poll; the revocation is a fixture
 //! write on the schema owner's connection.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

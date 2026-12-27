@@ -14,8 +14,8 @@ use sunnycloud_testkit::StateGuard;
 use sunnycloud_tree::PgTreeService;
 use uuid::Uuid;
 
-use crate::rig_config::blob_config;
-use crate::start_support::{GIB, Rig, close, node};
+use crate::transfer::rig_config::blob_config;
+use crate::transfer::start_support::{GIB, Rig, close, node};
 
 impl Rig {
     /// A new folder under the root, made the root of a vault of the rig's account; returns the folder.

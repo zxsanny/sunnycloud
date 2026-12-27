@@ -1,9 +1,7 @@
 //! AC-3 to AC-5 of AZ-3960: delete carries the base revision, move never does, tree errors are typed.
 
-mod connect_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::support;
+use crate::tree_support;
 
 use sc_error::ErrorCode;
 use support::{Answer, Fault, Route, Script};

@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use contracts::EpochMarker;
 use sunnycloud_blobstore::{BlobstoreConfig, FileEpochMarker};
 
-use crate::support::Rig;
+use crate::maintenance::support::Rig;
 
 const CHILD_ROOT: &str = "SC_EPOCH_CHILD_ROOT";
 const CHILD_WRITES: i64 = 1_000_000;
@@ -26,8 +26,10 @@ async fn child_writer() {
     let Ok(root) = env::var(CHILD_ROOT) else {
         return;
     };
-    let mut config =
-        crate::support::config(std::path::Path::new(&root), std::path::Path::new("unused"));
+    let mut config = crate::maintenance::support::config(
+        std::path::Path::new(&root),
+        std::path::Path::new("unused"),
+    );
     config.blob_root = Some(root);
     let marker = marker_at(&config);
     for epoch in 1..=CHILD_WRITES {
@@ -41,7 +43,11 @@ async fn a_process_killed_while_writing_leaves_the_old_or_the_new_value() {
     let rig = Rig::new().await;
     let marker = marker_at(&rig.config);
     let mut child = Command::new(env::current_exe().expect("test binary"))
-        .args(["--exact", "epoch_kill::child_writer", "--nocapture"])
+        .args([
+            "--exact",
+            "maintenance::epoch_kill::child_writer",
+            "--nocapture",
+        ])
         .env(CHILD_ROOT, &rig.volume)
         .stdout(Stdio::null())
         .stderr(Stdio::null())

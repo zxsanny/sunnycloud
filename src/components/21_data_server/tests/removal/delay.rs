@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use contracts::GcReason;
 
-use crate::copy_support::Env;
-use crate::support::{DAY, Server, files, step, sweep};
+use crate::removal::copy_support::Env;
+use crate::removal::support::{DAY, Server, files, step, sweep};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_copy_is_removed_only_once_its_own_delay_passed_whatever_the_main_clock_says() {

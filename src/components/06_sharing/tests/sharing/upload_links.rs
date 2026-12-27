@@ -13,9 +13,9 @@ use sunnycloud_sharing::PgShareGuard;
 use sunnycloud_testkit::sealed_name;
 use uuid::Uuid;
 
-use crate::content_support::Owner;
-use crate::harness::Harness;
-use crate::visitor_support::{HOUR, PASSWORD, VISITOR};
+use crate::sharing::content_support::Owner;
+use crate::sharing::harness::Harness;
+use crate::sharing::visitor_support::{HOUR, PASSWORD, VISITOR};
 
 const LIMIT: i64 = 10 << 30;
 const DAY: Duration = Duration::from_secs(24 * 3600);

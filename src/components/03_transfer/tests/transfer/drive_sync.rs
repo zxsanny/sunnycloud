@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 use contracts::{DriveImportError, DriveImportService, DriveRunAction, DriveRunState};
 use uuid::Uuid;
 
-use crate::drive_support::{DriveWorld, SYNC, doc, file, folder, pdf};
+use crate::transfer::drive_support::{DriveWorld, SYNC, doc, file, folder, pdf};
 
 const TARGET: &str = "Google Drive";
 
@@ -306,7 +306,7 @@ async fn a_new_file_in_a_folder_the_person_deleted_here_is_not_copied_and_the_ru
         (DriveRunState::Syncing, 2, None)
     );
     assert_eq!(world.live_files("plan.pdf").await, 0);
-    crate::start_support::close(conn).await;
+    crate::transfer::start_support::close(conn).await;
     world.finish().await;
 }
 

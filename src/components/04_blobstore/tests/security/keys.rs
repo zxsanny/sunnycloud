@@ -11,8 +11,8 @@ use sc_config::Secret;
 use sc_testdb::TestDb;
 use sunnycloud_blobstore::{BlobstoreConfig, FileBlobReader, MasterKeyring};
 
-use crate::kit::{Read, read_all, store};
-use crate::support::{MIB, Rig};
+use crate::security::kit::{Read, read_all, store};
+use crate::security::support::{MIB, Rig};
 
 const OTHER: [u8; 32] = [0x44; 32];
 

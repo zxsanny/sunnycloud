@@ -2,7 +2,7 @@
 //! account whatever email the provider reports; an unknown identity creates nothing; no secret is stored in
 //! the clear. Real PostgreSQL, the manual clock and a real provider on a local port.
 
-mod support;
+use crate::support;
 
 use contracts::{Authenticator, Credential, SessionService, SignInError, SignInOutcome};
 use sc_error::ErrorCode;

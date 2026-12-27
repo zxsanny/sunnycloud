@@ -10,8 +10,8 @@ use sqlx::Connection;
 use sunnycloud_tree::TreeJanitor;
 use uuid::Uuid;
 
-use crate::maintenance_support::{Maint, config};
-use crate::support::{API, START, refusal};
+use crate::tree::maintenance_support::{Maint, config};
+use crate::tree::support::{API, START, refusal};
 
 const PERMISSION_DENIED: &str = "42501";
 

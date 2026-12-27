@@ -1,6 +1,6 @@
 //! AC-2: DTOs match the wire; AC-5 contribution: lane decision; NFR: parsers never panic.
 
-mod common;
+use crate::common;
 
 use common::Noise;
 use serde::Serialize;

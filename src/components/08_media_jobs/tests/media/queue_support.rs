@@ -15,7 +15,7 @@ use sc_observability::{BuildInfo, Metrics};
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::support::{Fixture, START, account_with_revision, load_settings};
+use crate::media::support::{Fixture, START, account_with_revision, load_settings};
 
 pub const LEASE: Duration = Duration::from_secs(2);
 pub const BACKOFF: Duration = Duration::from_millis(200);

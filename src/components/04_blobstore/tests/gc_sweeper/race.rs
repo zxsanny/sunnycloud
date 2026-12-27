@@ -9,8 +9,8 @@ use sunnycloud_blobstore::GcHookPoint;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-use crate::rows::START;
-use crate::support::{Pause, Scene, after, gc_config};
+use crate::gc_sweeper::rows::START;
+use crate::gc_sweeper::support::{Pause, Scene, after, gc_config};
 
 const SECOND: Duration = Duration::from_secs(1);
 const LEASE: Duration = Duration::from_secs(60);

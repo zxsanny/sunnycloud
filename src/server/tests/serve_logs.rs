@@ -3,8 +3,7 @@
 //! not inherit a subscriber attached to the command future. The failure is arranged from outside: the table the
 //! upload start and the session reaper both read is renamed while `serve` runs.
 
-mod root_support;
-mod serve_support;
+use crate::serve_support;
 
 use std::thread;
 use std::time::{Duration, Instant};

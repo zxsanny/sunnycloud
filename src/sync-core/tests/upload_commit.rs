@@ -2,12 +2,10 @@
 //! (`sync_api.md` § Lost-commit recovery), conflict outcomes carry the server's choice, a changed source stops
 //! before the commit and a blocklist mismatch re-hashes under the same key.
 
-mod connect_support;
-mod hash_support;
-mod request_support;
-mod support;
-mod tree_support;
-mod upload_support;
+use crate::hash_support;
+use crate::support;
+use crate::tree_support;
+use crate::upload_support;
 
 use std::sync::atomic::{AtomicU32, Ordering};
 

@@ -3,7 +3,7 @@
 //! refused, using only the ports (`OperatorIdentityOps`, `InviteService`, `SignInService`, `Authenticator`,
 //! `AccountAdmin`). The in-process provider stands in for mock-idp; the real lifecycle hooks run on PostgreSQL 18.
 
-mod support;
+use crate::support;
 
 use contracts::{
     AccountAdmin, AccountFilter, InviteService, OperatorIdentityOps, Page, PrincipalKind, Role,

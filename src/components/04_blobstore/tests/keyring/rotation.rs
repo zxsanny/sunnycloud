@@ -7,7 +7,7 @@ use sc_config::{KeyProblem, Reason};
 use sunnycloud_blobstore::DataKey;
 use uuid::Uuid;
 
-use crate::support::{Env, KEY_ONE, KEY_TWO, OTHER_KEY, ids};
+use crate::keyring::support::{Env, KEY_ONE, KEY_TWO, OTHER_KEY, ids};
 
 #[tokio::test]
 async fn new_wraps_use_the_highest_id_and_old_wraps_still_unwrap() {

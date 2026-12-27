@@ -9,8 +9,8 @@ use sqlx::Connection;
 use sunnycloud_sharing::SHARE_TOKEN_PREFIX;
 use uuid::Uuid;
 
-use crate::harness::{Harness, START, TEST_PHC_PREFIX};
-use crate::owner_support::{
+use crate::sharing::harness::{Harness, START, TEST_PHC_PREFIX};
+use crate::sharing::owner_support::{
     account_with_root, link_count, link_rows_as_text, live_file, node, password_hash_of, purge,
     token_hash_of, tombstone,
 };

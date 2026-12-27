@@ -2,7 +2,7 @@
 //! account with the sign-up quota while at least one and fewer than `sign_up_account_limit` accounts exist; on an
 //! empty database, at the cap, with the limit 0, or with an email off the allowlist it creates nothing.
 
-mod support;
+use crate::support;
 
 use contracts::{SignInError, SignInOutcome};
 use support::registration::{INVITE, Rig, sign_in};

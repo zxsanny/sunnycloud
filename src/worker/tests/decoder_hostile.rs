@@ -1,7 +1,7 @@
 //! AZ-3871 AC-2: every hostile reply of the decoder is a typed violation and a dropped connection.
 //! The peer is a fake decoder on a real Unix socket; the memory bound is in `decoder_memory.rs`.
 
-mod decoder_support;
+use crate::decoder_support;
 
 use std::future::pending;
 use std::time::Duration;

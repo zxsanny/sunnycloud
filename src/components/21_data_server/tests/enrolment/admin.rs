@@ -8,7 +8,7 @@ use contracts::{
 };
 use uuid::Uuid;
 
-use crate::support::{Env, Main};
+use crate::enrolment::support::{Env, Main};
 
 fn caller(kind: PrincipalKind, role: Role) -> Actor {
     Actor::Admin(Principal {

@@ -1,7 +1,7 @@
 //! AC-5 of AZ-3967: `Retry-After` is honoured on the injected clock, with jitter under one second.
 
-mod request_support;
-mod support;
+use crate::request_support;
+use crate::support;
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;

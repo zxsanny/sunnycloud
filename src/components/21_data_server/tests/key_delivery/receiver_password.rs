@@ -9,7 +9,7 @@ use contracts::{BlobError, Confirmed, KeyDelivery};
 use sunnycloud_blobstore::DataKey;
 use uuid::Uuid;
 
-use crate::support::{DataServer, Env, KEY_ONE, KEY_THREE, KEY_TWO, same_password};
+use crate::key_delivery::support::{DataServer, Env, KEY_ONE, KEY_THREE, KEY_TWO, same_password};
 
 const NOT_LIVE: Confirmed = Confirmed {
     password_live: false,

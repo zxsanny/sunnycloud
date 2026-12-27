@@ -16,7 +16,7 @@ use sunnycloud_blobstore::{
 };
 use uuid::Uuid;
 
-use crate::support::Rig;
+use crate::maintenance::support::Rig;
 
 pub const KEY_TWO: [u8; 32] = [0x44; 32];
 

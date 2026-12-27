@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lib]
 name = "sunnycloud_worker"
@@ -49,3 +50,7 @@ tokio = { workspace = true, features = ["macros"] }
 [features]
 # The `-test` image only: the supervisor follows the API's clock offset (09 section 2, "Test clock").
 test-clock = ["sc_clock/test-clock"]
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

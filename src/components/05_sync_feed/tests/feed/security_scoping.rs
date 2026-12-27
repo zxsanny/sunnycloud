@@ -9,8 +9,8 @@ use sc_observability::NoLabels;
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::hold_support::{Acct, Rig, config, cursor, principal};
-use crate::read_support::EPOCH;
+use crate::feed::hold_support::{Acct, Rig, config, cursor, principal};
+use crate::feed::read_support::EPOCH;
 
 const A_STAMPS: i64 = 80;
 const B_STAMPS: i64 = 3;

@@ -1,10 +1,9 @@
 //! AC-9 of AZ-3966: over every failure path of the token lifecycle no token reaches a request URL, the `Display`
 //! or `Debug` of a result, or a log line (DEBUG and up).
 
-mod auth_support;
-mod connect_support;
-mod request_support;
-mod support;
+use crate::auth_support;
+use crate::request_support;
+use crate::support;
 
 use std::fmt::Debug;
 use std::time::Duration;

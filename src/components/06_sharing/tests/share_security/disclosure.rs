@@ -11,9 +11,11 @@ use contracts::{AccessGrant, PublicShareError, PublicShareService, ShareOpen, Sh
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::harness::Harness;
-use crate::owner_support::{account_with_root, node};
-use crate::visitor_support::{HOUR, PASSWORD, VISITOR, current_hash, named_file, unknown_token};
+use crate::share_security::harness::Harness;
+use crate::share_security::owner_support::{account_with_root, node};
+use crate::share_security::visitor_support::{
+    HOUR, PASSWORD, VISITOR, current_hash, named_file, unknown_token,
+};
 
 const LIMITED: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 77));
 const FOLDERS: [&str; 2] = ["Private Projects", "client-x"];

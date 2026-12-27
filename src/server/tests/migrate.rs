@@ -1,7 +1,7 @@
 //! IT-12-10 (AZ-3793 AC-1..AC-5): `migrate`, `migrate status` and `migrate revert` of the real binary against a
 //! real PostgreSQL 18 database of their own, as the two real roles.
 
-mod config_support;
+use crate::config_support;
 
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};

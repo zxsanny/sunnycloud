@@ -8,9 +8,9 @@ use contracts::{
 use sc_ids::hash_block;
 use uuid::Uuid;
 
-use crate::commit_support::DEVICE;
-use crate::put_support::{body, content};
-use crate::start_support::{Rig, close, node};
+use crate::transfer::commit_support::DEVICE;
+use crate::transfer::put_support::{body, content};
+use crate::transfer::start_support::{Rig, close, node};
 
 /// One staged file: its key, the name it is committed under and its bytes.
 #[derive(Debug, Clone)]
@@ -119,7 +119,7 @@ impl Rig {
     pub async fn other_account(&self) -> (Uuid, Uuid) {
         let account = Uuid::new_v4();
         let mut conn = self.owner().await;
-        crate::support::account(&mut conn, account).await;
+        crate::transfer::support::account(&mut conn, account).await;
         let root = node(&mut conn, account, None, "folder", "").await;
         sqlx::query("INSERT INTO account_feeds (account_id, epoch) VALUES ($1, 1)")
             .bind(account)

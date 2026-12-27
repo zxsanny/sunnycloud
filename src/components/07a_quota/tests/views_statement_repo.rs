@@ -4,7 +4,7 @@
 //! single `SELECT 1` gives the number of events one statement costs, and `views` must cost the same.
 //! This binary holds this one test: the capturing subscriber is installed on the test's thread.
 
-mod support;
+use crate::support;
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};

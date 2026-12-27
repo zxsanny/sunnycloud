@@ -3,8 +3,8 @@
 use contracts::Janitor;
 use sunnycloud_blobstore::OrphanSweeper;
 
-use crate::rows::START;
-use crate::support::{AGE, Scene, blob_id};
+use crate::orphan_sweeper::rows::START;
+use crate::orphan_sweeper::support::{AGE, Scene, blob_id};
 
 #[tokio::test]
 async fn an_unknown_mode_or_a_missing_blob_root_is_refused() {

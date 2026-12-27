@@ -9,9 +9,9 @@ use contracts::Janitor;
 use sc_clock::Clock;
 use sunnycloud_transfer::IdleFlush;
 
-use crate::janitor_support::short_config;
-use crate::put_support::{NINE_MIB, bit};
-use crate::start_support::Rig;
+use crate::transfer::janitor_support::short_config;
+use crate::transfer::put_support::{NINE_MIB, bit};
+use crate::transfer::start_support::Rig;
 
 #[tokio::test]
 async fn flush_all_saves_and_evicts_every_entry_that_the_idle_flush_leaves() {

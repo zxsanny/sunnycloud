@@ -12,8 +12,8 @@ use sc_ratelimit::LimitId;
 use tokio::sync::Barrier;
 use tokio::task::JoinSet;
 
-use crate::rig::{IP1, IP2, Rig, address};
-use crate::visitor_support::{PASSWORD, presented};
+use crate::share_abuse::rig::{IP1, IP2, Rig, address};
+use crate::share_abuse::visitor_support::{PASSWORD, presented};
 
 const WRONG: &str = "a wrong guess";
 

@@ -7,7 +7,7 @@ use media_shared::types::{Disposition, JobKind, Lane, SkipOutcome};
 use sc_observability::NoLabels;
 use uuid::Uuid;
 
-use crate::queue_support::{LEASE, Queue, config};
+use crate::media::queue_support::{LEASE, Queue, config};
 
 const SECOND: Duration = Duration::from_secs(1);
 
@@ -76,7 +76,7 @@ async fn reap_marks_only_expired_jobs_with_exhausted_attempts_dead() {
         assert_eq!((row.status.as_str(), row.attempts), ("dead", 3));
         assert_eq!(
             row.finished_at,
-            Some(crate::queue_support::micros(&q.clock))
+            Some(crate::media::queue_support::micros(&q.clock))
         );
     }
     let row = q.row(spared).await;
@@ -240,7 +240,10 @@ async fn requeue_dead_by_account_by_kind_and_all_resets_the_matching_dead_jobs()
             (row.status.as_str(), row.attempts, row.leased_by),
             ("queued", 0, None)
         );
-        assert_eq!(row.available_at, crate::queue_support::micros(&q.clock));
+        assert_eq!(
+            row.available_at,
+            crate::media::queue_support::micros(&q.clock)
+        );
     }
     assert_eq!(q.row(healthy).await.status, "queued");
     let back = q

@@ -8,8 +8,8 @@ use contracts::{BlobError, KeyError, KeyTransferError, KeyringTransfer};
 use sunnycloud_blobstore::DataKey;
 use uuid::Uuid;
 
-use crate::support::{Env, KEY_ONE, KEY_TWO, OTHER_KEY, ids};
-use crate::transfer_support::{DataServer, KEY_THREE, main_server};
+use crate::keyring::support::{Env, KEY_ONE, KEY_TWO, OTHER_KEY, ids};
+use crate::keyring::transfer_support::{DataServer, KEY_THREE, main_server};
 
 #[tokio::test]
 async fn the_same_keyring_serves_a_new_key_right_after_the_install() {

@@ -4,7 +4,7 @@
 //! piece of any token, as text or as the hex of its text or of its random bytes. Every token is of its family,
 //! decodes to at least 32 bytes that look random, and the tokens of a family are pairwise distinct.
 
-mod support;
+use crate::support;
 
 use std::collections::HashSet;
 

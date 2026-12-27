@@ -2,10 +2,9 @@
 //! people in one file, a server that is killed before it saves, and the end of the share. The rules of a room are proved
 //! by the tests of 22.
 
-mod pipeline_support;
-mod realtime_support;
-mod root_support;
-mod serve_support;
+use crate::pipeline_support;
+use crate::realtime_support;
+use crate::serve_support;
 
 use std::time::{Duration, Instant};
 

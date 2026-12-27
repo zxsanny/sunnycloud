@@ -23,7 +23,7 @@ use sunnycloud_blobstore::{
 };
 use uuid::Uuid;
 
-use crate::support::{Rig, config, consume};
+use crate::stored::support::{Rig, config, consume};
 
 pub const SECOND_KEY: [u8; 32] = [0x33; 32];
 const PIECE: usize = 100_000;

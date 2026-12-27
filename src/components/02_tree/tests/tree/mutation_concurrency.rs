@@ -7,8 +7,8 @@ use contracts::TreeServiceError;
 use sqlx::{Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::mutation_support::{Tree, close};
-use crate::support::node;
+use crate::tree::mutation_support::{Tree, close};
+use crate::tree::support::node;
 
 /// The key `sc_db` locks for an account (`DbTx::advisory_lock_account`), taken here from a plain connection.
 const HOLD_ACCOUNT_LOCK: &str =

@@ -1,8 +1,8 @@
 //! AZ-3869 AC-4 (AC-79, ST-09-1): the bearer and `X-Worker-Id` are on every request, and the bearer is in no
 //! log line, `Debug` text or error value.
 
-mod api_support;
-mod support;
+use crate::api_support;
+use crate::support;
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};

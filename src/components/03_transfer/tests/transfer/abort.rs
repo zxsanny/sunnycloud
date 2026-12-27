@@ -6,7 +6,7 @@ use contracts::UploadError;
 use sc_observability::{BuildInfo, Metrics};
 use uuid::Uuid;
 
-use crate::start_support::{MIB, Rig, close, ticks_past_ttl};
+use crate::transfer::start_support::{MIB, Rig, close, ticks_past_ttl};
 
 const TEN_MIB: usize = 10 * MIB as usize;
 
@@ -86,9 +86,11 @@ async fn abort_upload_counts_an_aborted_session() {
         .instance()
         .with_metrics(&metrics)
         .expect("upload series");
-    let request = crate::start_support::request(rig.root, "counted.bin", 4 * MIB, "counted");
+    let request =
+        crate::transfer::start_support::request(rig.root, "counted.bin", 4 * MIB, "counted");
     let id =
-        crate::start_support::started(service.start_upload(rig.account, request).await).upload_id;
+        crate::transfer::start_support::started(service.start_upload(rig.account, request).await)
+            .upload_id;
 
     // Act
     service.abort_upload(rig.account, id).await.expect("abort");
@@ -111,7 +113,7 @@ async fn get_upload_an_expired_or_foreign_session_is_not_found() {
     let upload = rig.upload(TEN_MIB, 82).await;
     let other = Uuid::new_v4();
     let mut conn = rig.owner().await;
-    crate::support::account(&mut conn, other).await;
+    crate::transfer::support::account(&mut conn, other).await;
     close(conn).await;
     let reserved = rig.reserved().await;
 
@@ -160,9 +162,11 @@ async fn an_expired_session_dropped_from_memory_lowers_the_active_gauge() {
         .instance()
         .with_metrics(&metrics)
         .expect("upload series");
-    let request = crate::start_support::request(rig.root, "expiring.bin", 4 * MIB, "expiring");
+    let request =
+        crate::transfer::start_support::request(rig.root, "expiring.bin", 4 * MIB, "expiring");
     let id =
-        crate::start_support::started(service.start_upload(rig.account, request).await).upload_id;
+        crate::transfer::start_support::started(service.start_upload(rig.account, request).await)
+            .upload_id;
     ticks_past_ttl(&rig.clock);
 
     // Act

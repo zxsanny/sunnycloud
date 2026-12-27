@@ -3,8 +3,7 @@
 //! schema, master key problems, the schema owner's URL) exits non-zero before any listener accepts. AZ-4416: the
 //! `update_url` key reaches the version gate, and a minimum client version without a usable URL refuses the start.
 
-mod root_support;
-mod serve_support;
+use crate::serve_support;
 
 use std::fs;
 use std::time::Duration;

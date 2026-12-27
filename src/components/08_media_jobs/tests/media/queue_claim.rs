@@ -12,7 +12,7 @@ use tokio::sync::Barrier;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-use crate::queue_support::{ATTEMPTS, LEASE, Queue, micros};
+use crate::media::queue_support::{ATTEMPTS, LEASE, Queue, micros};
 
 const SECOND: Duration = Duration::from_secs(1);
 /// IT-08-5: the longest one claim call may take while 20 claimers run.

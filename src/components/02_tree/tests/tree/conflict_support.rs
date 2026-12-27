@@ -7,8 +7,8 @@ use contracts::{
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::mutation_support::{Tree, close};
-use crate::publish_support::{TestEffect, effects};
+use crate::tree::mutation_support::{Tree, close};
+use crate::tree::publish_support::{TestEffect, effects};
 
 /// The one entry result of a call.
 #[derive(Debug, Clone, Copy)]

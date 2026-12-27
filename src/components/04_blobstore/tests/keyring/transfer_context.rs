@@ -4,8 +4,8 @@
 use contracts::{KeyTransferError, RECIPIENT_PUBLIC_KEY_LEN, SealContext};
 use uuid::Uuid;
 
-use crate::support::{Env, KEY_ONE, KEY_TWO, ids};
-use crate::transfer_support::{DataServer, VERSION, main_server};
+use crate::keyring::support::{Env, KEY_ONE, KEY_TWO, ids};
+use crate::keyring::transfer_support::{DataServer, VERSION, main_server};
 
 #[tokio::test]
 async fn a_bundle_for_another_data_server_id_or_version_is_rejected_and_writes_nothing() {

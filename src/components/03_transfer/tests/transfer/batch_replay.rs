@@ -7,9 +7,9 @@ use std::sync::Arc;
 use contracts::{CommitActor, CommitService};
 use uuid::Uuid;
 
-use crate::batch_support::{batch, committed, entry, failures};
-use crate::commit_support::DEVICE;
-use crate::start_support::Rig;
+use crate::transfer::batch_support::{batch, committed, entry, failures};
+use crate::transfer::commit_support::DEVICE;
+use crate::transfer::start_support::Rig;
 
 #[tokio::test]
 async fn commit_batch_an_identical_resend_returns_the_stored_response_and_applies_nothing() {

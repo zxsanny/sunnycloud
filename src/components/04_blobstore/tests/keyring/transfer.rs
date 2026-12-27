@@ -10,8 +10,8 @@ use contracts::{BlobError, KeyError, KeyTransferError, SealedRing};
 use sunnycloud_blobstore::DataKey;
 use uuid::Uuid;
 
-use crate::support::{Env, KEY_ONE, KEY_TWO, OTHER_KEY, ids};
-use crate::transfer_support::{DataServer, KEY_THREE, main_server};
+use crate::keyring::support::{Env, KEY_ONE, KEY_TWO, OTHER_KEY, ids};
+use crate::keyring::transfer_support::{DataServer, KEY_THREE, main_server};
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()

@@ -10,10 +10,10 @@ use sunnycloud_testkit::{envelope, sealed_name};
 use sunnycloud_transfer::TransferConfig;
 use uuid::Uuid;
 
-use crate::batch_support::{StagedFile, batch, committed, entry, failures};
-use crate::commit_support::commit_request;
-use crate::put_support::content;
-use crate::start_support::{MIB, Rig, request, started, transfer_config};
+use crate::transfer::batch_support::{StagedFile, batch, committed, entry, failures};
+use crate::transfer::commit_support::commit_request;
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, Rig, request, started, transfer_config};
 
 /// A 100 MiB file, encrypted in chunks of 64 KiB: the largest size of a file at the default limit.
 const LIMIT: i64 = 104_883_200;

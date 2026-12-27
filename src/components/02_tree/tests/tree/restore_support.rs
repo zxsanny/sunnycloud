@@ -13,10 +13,10 @@ use sunnycloud_sharing::PgShareGuard;
 use sunnycloud_tree::PgTreeRestore;
 use uuid::Uuid;
 
-use crate::mutation_support::{Tree, close};
-use crate::publish_support::actor;
-use crate::support::START;
-use crate::usage_support::{edit_sized, new_sized, published};
+use crate::tree::mutation_support::{Tree, close};
+use crate::tree::publish_support::actor;
+use crate::tree::support::START;
+use crate::tree::usage_support::{edit_sized, new_sized, published};
 
 pub const HOUR: Duration = Duration::from_secs(3600);
 /// The retention of the restore (and of the test queue): 7 days.
@@ -55,7 +55,7 @@ impl Restore {
         let tree = Tree::new().await;
         let dir = std::env::temp_dir().join(format!("sc-tree-restore-{}", Uuid::new_v4()));
         fs::create_dir_all(&dir).expect("blob root");
-        let config = crate::lifecycle_support::config(&dir);
+        let config = crate::tree::lifecycle_support::config(&dir);
         let registry =
             BlobRegistry::new(&config, sc_testdb::clock_at_start()).expect("blob registry");
         let restore = PgTreeRestore::new(

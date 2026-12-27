@@ -3,12 +3,8 @@
 //! subscriber is installed on the test's thread, and a scoped default races with the callsite interest cache when
 //! other tests run in parallel.
 
-#[allow(dead_code)]
-#[path = "../rows/support.rs"]
-mod rows;
-#[allow(dead_code)]
-#[path = "../orphan_sweeper/support.rs"]
-mod support;
+use crate::orphan_sweeper::support;
+use crate::rows::support as rows;
 
 use std::collections::HashSet;
 use std::fs;

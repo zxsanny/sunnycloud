@@ -6,8 +6,8 @@ use contracts::{EntryResult, PublishEntry, PublishResult, TreeCommit};
 use sc_ids::FileHash;
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::publish_support::{actor, existing, new_file};
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::{actor, existing, new_file};
 
 pub const FILES: usize = 1500;
 pub const DEVICE: &str = "pixel-7";

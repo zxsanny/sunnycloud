@@ -7,10 +7,10 @@ use contracts::{NodeKind, ShareMember, ShareRole, SharedScope, UserShareError, U
 use sunnycloud_testkit::sealed_name;
 use uuid::Uuid;
 
-use crate::content_support::Owner;
-use crate::harness::START;
-use crate::owner_support::audit_rows;
-use crate::user_share_support::World;
+use crate::sharing::content_support::Owner;
+use crate::sharing::harness::START;
+use crate::sharing::owner_support::audit_rows;
+use crate::sharing::user_share_support::World;
 
 #[tokio::test]
 async fn a_second_grant_changes_the_role_of_the_one_share_and_each_step_is_audited() {

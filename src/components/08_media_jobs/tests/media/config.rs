@@ -6,7 +6,7 @@ use std::time::Duration;
 use media_api::MediaConfig;
 use sc_config::{ConfigError, KeyProblem, Reason};
 
-use crate::support::{load_settings, load_settings_with_tokens};
+use crate::media::support::{load_settings, load_settings_with_tokens};
 
 const MIB: u64 = 1024 * 1024;
 const GIB: u64 = 1024 * MIB;

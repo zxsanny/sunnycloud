@@ -1,10 +1,8 @@
 //! AZ-3874 AC-1, AC-3 and AC-4 on the whole supervisor (`run_worker`) with short settings, a manual clock, a
 //! scripted API listener and two fake decoders.
 
-mod api_support;
-mod slot_support;
-mod supervisor_support;
-mod support;
+use crate::slot_support;
+use crate::supervisor_support;
 
 use std::fs;
 use std::path::Path;

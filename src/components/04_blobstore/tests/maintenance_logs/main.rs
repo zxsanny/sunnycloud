@@ -2,9 +2,7 @@
 //! on the test's thread, and a scoped default races with the callsite interest cache when other tests run in
 //! parallel.
 
-#[allow(dead_code)]
-#[path = "../scrub/support.rs"]
-mod support;
+use crate::scrub::support;
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};

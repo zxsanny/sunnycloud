@@ -8,7 +8,7 @@ use contracts::{WorkerAuthError, WorkerAuthenticator, WorkerIdentity};
 use media_api::{JobMetrics, MediaConfig, WorkerAuth};
 use sc_observability::{BuildInfo, Metrics, NoLabels};
 
-use crate::support::load_settings_with_tokens;
+use crate::media::support::load_settings_with_tokens;
 
 const OLD: &str = "wk-old-4f1c9a7be2d84c06a3b5e9f1d2c7a8b6";
 const NEW: &str = "wk-new-9d2e7b1fa4c64e5b8a0f3c6d1e9b2a74";

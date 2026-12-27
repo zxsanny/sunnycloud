@@ -13,9 +13,9 @@ use sc_ids::FileHash;
 use sunnycloud_tree::PgTreeReader;
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::publish_support::new_file;
-use crate::reader_support::reader;
+use crate::tree::mutation_support::Tree;
+use crate::tree::publish_support::new_file;
+use crate::tree::reader_support::reader;
 
 const IMAGES: usize = 300;
 const VIDEOS: usize = 20;

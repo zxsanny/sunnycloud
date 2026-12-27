@@ -10,9 +10,9 @@ use sc_clock::Clock;
 use sunnycloud_transfer::{SessionReaper, TransferConfig};
 use uuid::Uuid;
 
-use crate::link_support::{DAY, Inbox, ROOM, commit, small, start};
-use crate::put_support::content;
-use crate::start_support::{MIB, started, transfer_config};
+use crate::transfer::link_support::{DAY, Inbox, ROOM, commit, small, start};
+use crate::transfer::put_support::content;
+use crate::transfer::start_support::{MIB, started, transfer_config};
 
 #[tokio::test]
 async fn visitors_at_once_never_send_more_than_the_link_takes() {
@@ -240,7 +240,7 @@ async fn a_link_at_its_limit_of_open_uploads_does_not_stop_the_owner() {
     // Act
     let second = inbox.start(&scope, "b", 3 * MIB, Uuid::new_v4()).await;
     let second_small = inbox.stage(&scope, &small("t", b"t")).await;
-    let own = crate::start_support::request(inbox.rig.root, "own", 3 * MIB, "own");
+    let own = crate::transfer::start_support::request(inbox.rig.root, "own", 3 * MIB, "own");
     let of_owner = inbox.rig.start(own).await;
     let small_of_owner = inbox.rig.stage(Uuid::new_v4(), b"o").await;
 

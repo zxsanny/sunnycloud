@@ -1,10 +1,8 @@
 //! AC-6 of AZ-3963: batch errors and per-entry outcomes are typed, and the executor reports them to the host.
 
-mod batch_support;
-mod connect_support;
-mod request_support;
-mod support;
-mod tree_support;
+use crate::batch_support;
+use crate::support;
+use crate::tree_support;
 
 use batch_support::{RecordingSink, SpyStore, Timeline, files, id};
 use sc_error::ErrorCode;

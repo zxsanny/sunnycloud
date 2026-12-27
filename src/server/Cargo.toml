@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lib]
 name = "sunnycloud_server"
@@ -96,3 +97,7 @@ test-clock = ["sunnycloud-http-api/test-clock", "sc_clock/test-clock", "sc_confi
 # v1.2 builds: the vault service (20), its erase hook and its port. Off by default, so v1.0 and v1.1 binaries
 # contain no vault code.
 vault = ["dep:sunnycloud-vault-service"]
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

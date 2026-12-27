@@ -1,7 +1,7 @@
 //! AC-5 and AC-6 (IT-01-2 `revoke_device` path, IT-01-15 `revoke_self` part, ST-01-1): device token scope and
 //! revocation, and the per-account device list. Real PostgreSQL, manual clock.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

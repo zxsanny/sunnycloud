@@ -10,7 +10,7 @@
 //! granted under the largest limit, `adjust_used(i64::MAX)`, then the limit lowered to 0, through `set_limit` or
 //! through a lower installation default. A reservation on that row is refused as `QuotaExceeded` too.
 
-mod support;
+use crate::support;
 
 use contracts::{QuotaLedger, QuotaLedgerError, Reserved};
 use sqlx::{Connection, PgConnection};

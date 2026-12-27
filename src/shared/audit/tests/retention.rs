@@ -1,6 +1,6 @@
 //! AC-5: retention through the `SECURITY DEFINER` purge function, called as the API role `sunnycloud`.
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -2,7 +2,7 @@
 //! `begin` sends, a provider that stalls or sits at a refused address is a warning inside the timeout, and the
 //! setup state follows the rows without changing any.
 
-mod support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 

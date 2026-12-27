@@ -1,9 +1,9 @@
 //! IT-08-2 (AZ-3841 AC-2): enqueue through the effect is idempotent and skips a job whose outputs all exist.
 
-use crate::effect_support::{
+use crate::media::effect_support::{
     Content, JPEG, Job, MP4, add_derived, current, effect, entry, jobs, run,
 };
-use crate::queue_support::Queue;
+use crate::media::queue_support::Queue;
 
 /// The same entry twice and a second revision of the content leave one job; a stills job is enqueued when only the
 /// thumb exists; nothing is enqueued when every output exists; a video whose poster thumb exists gets only the

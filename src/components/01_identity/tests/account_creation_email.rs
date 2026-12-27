@@ -2,7 +2,7 @@
 //! relay address never creates or links an account, email is never a lookup key, a verified address that is not
 //! on the allowlist refuses the redemption (owner decision 2026-11-13), and with no allowlist no email is read.
 
-mod support;
+use crate::support;
 
 use contracts::{SignInError, SignInOutcome};
 use support::registration::{INVITE, Rig, sign_in};

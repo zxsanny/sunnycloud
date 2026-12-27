@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use contracts::{ChangeFeed, ChangeFeedError};
 use sc_clock::{Clock, MonotonicInstant};
 
-use crate::hold_support::{Rig, Scripted, config, cursor, eventually, ms, principal};
+use crate::feed::hold_support::{Rig, Scripted, config, cursor, eventually, ms, principal};
 
 const STAMP_EVERY_MS: u64 = 20;
 const REVOKE_AFTER_MS: u64 = 100;

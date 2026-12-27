@@ -7,7 +7,7 @@ use media_shared::types::{Disposition, JobKind, Lane, SkipOutcome};
 use sc_observability::NoLabels;
 use uuid::Uuid;
 
-use crate::queue_support::{LEASE, Queue};
+use crate::media::queue_support::{LEASE, Queue};
 
 const SECOND: Duration = Duration::from_secs(1);
 const MICRO: Duration = Duration::from_micros(1);
@@ -216,7 +216,10 @@ async fn release_requeues_with_the_attempt_back_and_skipped_closes_have_no_deriv
         (r3.status.as_str(), r3.outcome.as_deref()),
         ("succeeded", Some("obsolete"))
     );
-    assert_eq!(r2.finished_at, Some(crate::queue_support::micros(&q.clock)));
+    assert_eq!(
+        r2.finished_at,
+        Some(crate::media::queue_support::micros(&q.clock))
+    );
     assert_eq!(q.count("SELECT count(*) FROM derived").await, 0);
     q.finish().await;
 }
@@ -241,7 +244,10 @@ async fn a_released_job_is_queued_with_zero_attempts_and_claimable_at_once() {
         (row.status.as_str(), row.attempts, row.leased_by),
         ("queued", 0, None)
     );
-    assert_eq!(row.available_at, crate::queue_support::micros(&q.clock));
+    assert_eq!(
+        row.available_at,
+        crate::media::queue_support::micros(&q.clock)
+    );
     assert!(
         q.queue
             .claim(Lane::Image, "w2")

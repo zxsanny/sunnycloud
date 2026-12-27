@@ -7,7 +7,7 @@ use media_shared::decoder_protocol::Limits;
 use media_shared::types::JobKind;
 use sunnycloud_worker::{LoopConfig, load_settings};
 
-mod support;
+use crate::support;
 
 use support::{TOKEN, TokenFile, token_env};
 

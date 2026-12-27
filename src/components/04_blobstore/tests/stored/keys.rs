@@ -9,10 +9,10 @@ use std::sync::Arc;
 use contracts::{OfferOutcome, StoredBlobs as _, StoredCheck};
 use sunnycloud_blobstore::FileStoredBlobs;
 
-use crate::kit::{
+use crate::stored::kit::{
     data_server, folder_names, keyring_with_second_key, main_server, offer, store_with,
 };
-use crate::support::{MIB, Rig, data};
+use crate::stored::support::{MIB, Rig, data};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_key_not_held_is_its_own_result_until_the_key_arrives() {

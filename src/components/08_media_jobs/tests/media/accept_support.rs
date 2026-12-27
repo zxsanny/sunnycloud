@@ -14,9 +14,9 @@ use sunnycloud_blobstore::{BlobCatalog, GcQueue, GcSweeper};
 use sunnycloud_tree::{PgTreeReader, TreeConfig};
 use uuid::Uuid;
 
-use crate::blob_support::{Store, WEBP};
-use crate::queue_support::{Queue, config, hash};
-use crate::support::{Fixture, load_settings};
+use crate::media::blob_support::{Store, WEBP};
+use crate::media::queue_support::{Queue, config, hash};
+use crate::media::support::{Fixture, load_settings};
 
 pub const WORKER: &str = "w1";
 

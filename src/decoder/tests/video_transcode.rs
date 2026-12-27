@@ -1,7 +1,4 @@
-//! AZ-3860 through the real runner binary and the host's real ffmpeg and ffprobe on generated clips:
-//! what a transcode and a remux produce (codec, size caps, tags, streams, index, duration, orientation,
-//! HDR, bitrate). Every reference is made by the host's own tools; no encoder bytes are compared.
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::{Path, PathBuf};

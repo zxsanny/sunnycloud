@@ -6,8 +6,8 @@ use std::fs;
 use contracts::{BlobError, StoredBlobs as _};
 use uuid::Uuid;
 
-use crate::kit::{data_server, folder_names, read_stored};
-use crate::support::{MIB, Rig, data, range};
+use crate::stored::kit::{data_server, folder_names, read_stored};
+use crate::stored::support::{MIB, Rig, data, range};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_stored_form_whole_and_in_ranges_equals_the_file_and_a_range_past_the_end_is_refused() {

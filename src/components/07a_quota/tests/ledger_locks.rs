@@ -2,7 +2,7 @@
 //! end of that transaction; release and adjust commit, or roll back to a savepoint or with the transaction,
 //! together. Concurrent transactions use separate pool connections.
 
-mod support;
+use crate::support;
 
 use std::time::{Duration, Instant};
 

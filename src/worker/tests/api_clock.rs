@@ -1,7 +1,7 @@
 //! AZ-3875: the client call of the test-image route `GET /internal/v1/test/clock-offset` (feature `test-clock`).
 #![cfg(feature = "test-clock")]
 
-mod api_support;
+use crate::api_support;
 
 use std::time::Duration;
 

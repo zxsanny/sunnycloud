@@ -10,11 +10,11 @@ use contracts::{PublicShareError, PublicShareService, ShareOpen, ShareService};
 use sc_clock::Clock;
 use sunnycloud_sharing::ShareConfig;
 
-use crate::content_support::{Body, Owner, content_of};
-use crate::harness::Harness;
-use crate::owner_support::{audit_rows, link_rows_as_text};
-use crate::settings::{TEST_GRANT_KEY, load_settings};
-use crate::visitor_support::{VISITOR, current_hash};
+use crate::sharing::content_support::{Body, Owner, content_of};
+use crate::sharing::harness::Harness;
+use crate::sharing::owner_support::{audit_rows, link_rows_as_text};
+use crate::sharing::settings::{TEST_GRANT_KEY, load_settings};
+use crate::sharing::visitor_support::{VISITOR, current_hash};
 
 /// A DS-03 photo as 02 records it after the upload: 3 MiB, inside DS-03's 2.5-5 MB range.
 const PHOTO: Body = Body {

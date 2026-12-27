@@ -8,9 +8,9 @@ use contracts::{NodeState, Page, TreeService, TreeServiceError};
 use sunnycloud_tree::MAX_REVISION_PAGE;
 use uuid::Uuid;
 
-use crate::mutation_support::Tree;
-use crate::reader_support::publish_file;
-use crate::revision_support::{DEVICE, DEVICE_FILES, dataset};
+use crate::tree::mutation_support::Tree;
+use crate::tree::reader_support::publish_file;
+use crate::tree::revision_support::{DEVICE, DEVICE_FILES, dataset};
 
 #[tokio::test]
 async fn a_path_resolves_to_its_live_node_and_traversal_missing_empty_and_foreign_paths_are_not_found()

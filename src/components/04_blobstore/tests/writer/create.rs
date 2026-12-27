@@ -8,7 +8,7 @@ use std::os::unix::fs::MetadataExt;
 use contracts::{BlobError, BlobWriter, SpaceLimits};
 use uuid::Uuid;
 
-use crate::support::{MIB, Rig, Settings, created, write_in_order};
+use crate::writer::support::{MIB, Rig, Settings, created, write_in_order};
 
 #[tokio::test]
 async fn a_file_that_would_leave_less_than_the_reserve_is_free_space_floor_and_leaves_no_file() {

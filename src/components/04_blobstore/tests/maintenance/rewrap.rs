@@ -3,8 +3,8 @@
 use contracts::KeyError;
 use uuid::Uuid;
 
-use crate::fixture::{Rotated, reference, snapshot};
-use crate::support::Rig;
+use crate::maintenance::fixture::{Rotated, reference, snapshot};
+use crate::maintenance::support::Rig;
 
 const BLOBS: usize = 450;
 const LEN: usize = 1024;

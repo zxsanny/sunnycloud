@@ -1,12 +1,8 @@
 //! AZ-4538 AC-4: the log lines of a ring seal, install and refusal carry no key material. This binary holds this one
 //! test: the capturing subscriber is installed on the test's thread (see `keyring_logs`).
 
-#[allow(dead_code)]
-#[path = "../keyring/support.rs"]
-mod support;
-#[allow(dead_code)]
-#[path = "../keyring/transfer_support.rs"]
-mod transfer_support;
+use crate::keyring::support;
+use crate::keyring::transfer_support;
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};

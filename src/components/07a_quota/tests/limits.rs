@@ -1,7 +1,7 @@
 //! AC-2 of the admin lifecycle: per-user limits, including below current use. Refusal is checked through
 //! `reserve` of the ledger.
 
-mod support;
+use crate::support;
 
 use contracts::{QuotaAdminError, QuotaLedger, QuotaLedgerError, QuotaView};
 use sqlx::Connection;

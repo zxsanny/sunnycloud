@@ -1,7 +1,7 @@
 //! AC-7 of AZ-3967: tokens appear in the `Authorization` header only, never in URLs, error texts or logs.
 
-mod request_support;
-mod support;
+use crate::request_support;
+use crate::support;
 
 use std::sync::Arc;
 

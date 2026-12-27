@@ -7,8 +7,8 @@ use sqlx::Connection;
 use sunnycloud_sync_feed::PgEpochAdmin;
 use uuid::Uuid;
 
-use crate::marker_double::MarkerDouble;
-use crate::support::{Fixture, START, account_with_feed};
+use crate::feed::marker_double::MarkerDouble;
+use crate::feed::support::{Fixture, START, account_with_feed};
 
 pub fn start_seconds() -> i64 {
     START.as_unix_micros().div_euclid(1_000_000)

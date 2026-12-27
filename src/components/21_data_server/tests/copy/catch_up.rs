@@ -2,7 +2,7 @@
 
 use contracts::GcReason;
 
-use crate::support::{Env, data, settings};
+use crate::copy::support::{Env, data, settings};
 
 #[tokio::test]
 async fn after_a_day_off_and_a_restart_only_missing_files_are_transferred() {

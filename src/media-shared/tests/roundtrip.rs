@@ -1,6 +1,6 @@
 //! AC-1: every type of the three modules serialises to JSON and parses back equal.
 
-mod common;
+use crate::common;
 
 use common::*;
 

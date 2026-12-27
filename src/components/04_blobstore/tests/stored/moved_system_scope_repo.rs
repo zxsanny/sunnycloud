@@ -7,7 +7,7 @@ use sc_testdb::clock_at_start;
 use sunnycloud_blobstore::MovedOutFiles;
 use uuid::Uuid;
 
-use crate::support::Rig;
+use crate::stored::support::Rig;
 
 pub async fn mark(rig: &Rig, moved: &MovedOutFiles, blob: Uuid) -> bool {
     let now = clock_at_start().now_utc();

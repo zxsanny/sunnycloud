@@ -1,7 +1,7 @@
 //! AC-6: a file under a key id the data server's ring lacks waits for that key without being fetched, is never a
 //! failure, and is copied in the first step after the key arrives.
 
-use crate::support::{Env, data, settings};
+use crate::copy::support::{Env, data, settings};
 
 #[tokio::test]
 async fn a_file_under_a_missing_key_waits_without_fetching_and_is_copied_once_the_key_arrives() {

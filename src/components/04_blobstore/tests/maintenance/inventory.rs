@@ -6,7 +6,7 @@ use contracts::{BlobInventory as _, InventoryError};
 use sunnycloud_blobstore::{BlobInventory, blob_path};
 use uuid::Uuid;
 
-use crate::support::Rig;
+use crate::maintenance::support::Rig;
 
 const COMMITTED: usize = 50;
 const MISSING: usize = 7;

@@ -1,7 +1,7 @@
 //! AC-3 and AC-4 (IT-01-11 and IT-01-12, AC-57): expiry on lookup, decision and poll, and the approval view
 //! of requester against approver. Real PostgreSQL, manual clock, a fixed-table `GeoLookup` as input.
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

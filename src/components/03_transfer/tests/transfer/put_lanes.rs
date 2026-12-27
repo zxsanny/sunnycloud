@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use contracts::{BlockAck, UploadError};
 use sc_ids::{BLOCK_SIZE, Hash32, hash_block, rollup};
 
-use crate::put_support::{Upload, body};
-use crate::start_support::Rig;
+use crate::transfer::put_support::{Upload, body};
+use crate::transfer::start_support::Rig;
 
 const LANES: usize = 4;
 const SEED: u64 = 0x5EED_0034;

@@ -12,7 +12,7 @@ use sunnycloud_blobstore::{
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use crate::rows::{DAY, Rig, account, config};
+use crate::orphan_sweeper::rows::{DAY, Rig, account, config};
 
 pub const AGE: Duration = Duration::from_millis(500);
 

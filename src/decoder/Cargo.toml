@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [[bin]]
 name = "decoder-runner"
@@ -36,3 +37,11 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "container"
+path = "tests/container/main.rs"
