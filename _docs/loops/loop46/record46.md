@@ -5,7 +5,7 @@ branch: loop/46-zip-dragdrop-mts
 plan_artifact: _docs/loops/loop46/plan46.md
 tasks_shipped: [AZ-4931, AZ-4932, AZ-4933, AZ-4934]
 origin: operator
-leftovers: [decisions D1, D2, D3 wait for the operator]
+leftovers: []
 smoke: PASS (agent-verified)
 smoke_artifact: _docs/loops/loop46/smoke46.md
 assessment_artifact: _docs/loops/loop46/assessment46.md
