@@ -52,8 +52,9 @@ async fn files_come_back_as_they_were_and_the_server_never_sees_them() {
         let keys: Vec<_> = client_meta.as_object().unwrap().keys().collect();
         assert_eq!(keys, ["vault_envelope"]);
     }
+    // With the space, which base64url does not have: six sealed names hold "scan" by chance once in 1,900 runs.
     let names = state.items.values().map(|(_, item)| &item.name);
-    assert_eq!(names.filter(|name| name.contains("scan")).count(), 0);
+    assert_eq!(names.filter(|name| name.contains("scan ")).count(), 0);
 }
 
 #[tokio::test]

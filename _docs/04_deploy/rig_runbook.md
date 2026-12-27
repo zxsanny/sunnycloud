@@ -233,6 +233,15 @@ Office process healthy, the public page and the 9 editor files it loads are the 
 two minutes. No database changes: `rollback` to `c3c7b101` works. Backup: `db-before-2882713e-20261226T153057Z.dump` (read back in full).
 Not tested: a signed-in walk that opens a Word and an Excel file.
 
+Redeployed 2026-12-27, 05:37 UTC, with `88a3716f` (all of `dev`), at the owner's word ("Release it to prod"): upload links, files up to
+500 GiB, vault names of 256 letters, folders first in the photo grid, leavers losing access, the activity log. The wait for the phone app
+(D73) ended because nobody opens a vault in it (N31). GitHub CI green on that commit. Only the api image was built, on rig (next section);
+the worker and the decoder differ only by two settings they do not read, so their images of `2882713e` got the new tag. The six migrations
+were tried on a copy of the live database first (under 0.2 s each, no row lost). The site answered 502 for about 14 seconds. 11 services
+healthy, `doctor` all ok, no restarts. **`rollback` cannot go back to `2882713e`**: the way back is a restore of
+`/azaion/sunnycloud/backups/db-before-88a3716f-20261227T053048Z.dump` (read back in full), and it loses what was uploaded since. Everyone
+signs in with Google once more. Not tested: a signed-in walk, and whether the Google app is published (in "Testing" people sign in weekly).
+
 ## Build on rig under a CPU limit (owner's yes, 2026-12-26)
 
 Building on zxstation is a precaution, not a need. The api image took 9 minutes on rig, at most 246 W for the whole server and 93 C on the
@@ -246,6 +255,10 @@ warmer processor. `scripts/dev/rig-run.sh` does not cover it: Docker builds outs
 3. `docker save | docker load` from the per-user engine into the live one, compare the layers, tag unchanged images, then deploy. On rig itself
    `rig-deploy.sh` needs `RIG_SSH` set to a small script that drops ssh's options and host and runs the command locally.
 4. Remove the builder and the image on the per-user engine.
+5. Hold the build on processor 1 (CPUs 8-15 and 24-31), and do it again every 2 seconds for every process of the builder's cgroup
+   (`taskset -acp`): each `RUN` step starts without the pin. On 2026-12-27 two builds without this took processor 0 to 102 C.
+6. Start only when the server is calm for a minute (below 230 W, graphics card below 60 W), and drop the limit to 5 % while another job
+   uses the graphics card: a third build was stopped at 385 W beside other projects' tests. The fourth took 20 minutes, 323 W at most.
 
 ## Build on zxstation (owner's go, 2026-12-23)
 
