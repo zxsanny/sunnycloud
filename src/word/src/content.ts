@@ -89,7 +89,7 @@ export function read(session: YrsSession): Content {
           kind,
           ...Object.fromEntries(IDENTITY.map((name) => [name, payload[name]])),
         });
-        if (PICTURES.has(kind)) open.pictures.push(String(Bun.hash(JSON.stringify(payload))));
+        if (PICTURES.has(kind)) open.pictures.push(JSON.stringify(payload));
         const inside = storiesIn(payload);
         if (kind === 'table') {
           const settings = JSON.stringify(payload);
