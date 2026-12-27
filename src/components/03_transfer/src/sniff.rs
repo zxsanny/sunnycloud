@@ -2,7 +2,7 @@
 //! client-declared type are never consulted; an unrecognised head has no type and is served as an attachment.
 //! JPEG, WebP and MP4 follow the rules of 08's worker-output check (owner decision 2026-11-14: own sniffer, no
 //! shared helper). Recognised: the inline allowlist (JPEG, PNG, GIF, WebP, AVIF, MP4, WebM), the other types 08
-//! plans jobs for (HEIC, QuickTime, Matroska), HTML and PDF.
+//! plans jobs for (HEIC, QuickTime, Matroska, MPEG transport stream), HTML and PDF.
 
 /// The most bytes `BlobReader::read_head` returns, and what commit asks for.
 pub(crate) const HEAD_LEN: u32 = 64 * 1024;
@@ -17,6 +17,7 @@ const MP4: &str = "video/mp4";
 const QUICKTIME: &str = "video/quicktime";
 const WEBM: &str = "video/webm";
 const MATROSKA: &str = "video/x-matroska";
+const TRANSPORT_STREAM: &str = "video/mp2t";
 const HTML: &str = "text/html";
 const PDF: &str = "application/pdf";
 
@@ -36,6 +37,10 @@ const HEIF_BRANDS: [&[u8; 4]; 2] = [b"mif1", b"msf1"];
 const EBML_MAGIC: [u8; 4] = [0x1a, 0x45, 0xdf, 0xa3];
 /// The EBML `DocType` element id.
 const DOC_TYPE_ID: [u8; 2] = [0x42, 0x82];
+
+/// Packet length and place of the sync byte of an MPEG transport stream: as broadcast, and as camcorders write it
+/// (AVCHD `.mts`, `.m2ts`), with a 4-byte time stamp before each packet. The decoder's sniffer has the same rule.
+const TS_LAYOUTS: [(usize, usize); 2] = [(188, 0), (192, 4)];
 
 /// The tags of the WHATWG MIME sniffing HTML pattern; a match needs a space or `>` after the tag.
 const HTML_TAGS: [&[u8]; 17] = [
@@ -100,9 +105,18 @@ fn binary_type(head: &[u8]) -> Option<&'static str> {
         Some(PDF)
     } else if let Some(found) = iso_media(head) {
         Some(found)
+    } else if is_transport_stream(head) {
+        Some(TRANSPORT_STREAM)
     } else {
         matroska(head)
     }
+}
+
+/// Three packets in a row: one or two sync bytes (`G`) also turn up in text.
+fn is_transport_stream(head: &[u8]) -> bool {
+    TS_LAYOUTS
+        .iter()
+        .any(|&(packet, sync)| (0..3).all(|n| head.get(sync + n * packet) == Some(&0x47)))
 }
 
 fn is_webp(head: &[u8]) -> bool {
@@ -247,6 +261,32 @@ mod tests {
         assert_eq!(
             types,
             [Some(HEIC), Some(HEIC), Some(QUICKTIME), Some(MATROSKA)]
+        );
+    }
+
+    #[test]
+    fn a_transport_stream_is_recognised_in_both_packet_lengths_from_three_packets() {
+        // Arrange
+        let stream = |packet: usize, sync: usize, packets: usize| {
+            let mut head = vec![0u8; packet * packets];
+            for n in 0..packets {
+                head[sync + n * packet] = 0x47;
+            }
+            head
+        };
+
+        // Act
+        let types = [
+            sniff(&stream(188, 0, 3)),
+            sniff(&stream(192, 4, 3)),
+            sniff(&stream(192, 4, 2)),
+            sniff(&stream(192, 0, 3)),
+        ];
+
+        // Assert
+        assert_eq!(
+            types,
+            [Some(TRANSPORT_STREAM), Some(TRANSPORT_STREAM), None, None]
         );
     }
 

@@ -19,5 +19,6 @@ export { viewPreference } from './prefs.svelte';
 export type { ViewMode } from './prefs.svelte';
 export { renderMode } from './renderMode';
 export { VersionHistory, foldVersions } from './versions.svelte';
+export { isZip } from './zipFile';
 export { encodeText, editorOf, opensInEditor } from './textFile';
 export type { TextDocument } from './textFile';

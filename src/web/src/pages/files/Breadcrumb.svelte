@@ -4,7 +4,16 @@
   import { folderHref } from '$lib/files';
 
   /** `shareId`: the trail starts at the folder somebody shared, below the page that lists such items. */
-  let { trail, shareId = null }: { trail: NodeView[]; shareId?: string | null } = $props();
+  let {
+    trail,
+    shareId = null,
+    over = null,
+  }: {
+    trail: NodeView[];
+    shareId?: string | null;
+    /** The folder a drag is over. */
+    over?: string | null;
+  } = $props();
 
   const root = (node: NodeView) => shareId === null && node.parent_id === null;
   const label = (node: NodeView) => (root(node) ? 'Files' : node.name);
@@ -30,7 +39,10 @@
           </span>
         {:else}
           <a
-            class="truncate rounded-control text-link hover:underline"
+            class="truncate rounded-control text-link hover:underline {over === node.node_id
+              ? 'outline-2 outline-dashed outline-action'
+              : ''}"
+            data-drop-folder={node.node_id}
             href={root(node) ? '/' : folderHref(node.node_id, shareId)}
           >
             {label(node)}

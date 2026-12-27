@@ -9,6 +9,8 @@ import {
   type EnqueueResult,
   type Group,
   type Job,
+  MadeFiles,
+  type MadeUpload,
   type JobProgress,
   type Refusal,
   type UploadSelection,
@@ -52,29 +54,36 @@ export class SelectionQueue extends UploadQueue {
   /**
    * Queues `selection` for `parentId`. A `FileList` is read lazily, so pass it as it is. `emptyFolders` are relative
    * folder paths to create although no file goes into them (an empty folder dropped on the page). `shareId` is the
-   * share that gives access to the target folder.
+   * share that gives access to the target folder. `made`: the browser made the files.
    */
   async enqueueUpload(
     selection: UploadSelection,
     parentId: string,
     emptyFolders: string[] = [],
     shareId: string | null = null,
+    made?: MadeUpload,
   ): Promise<EnqueueResult> {
     if (selection.length > MAX_SELECTION_FILES) {
       return refuse('TooManyFiles', tooManyFilesText(selection.length, MAX_SELECTION_FILES));
     }
     const limits = await this.loadLimits();
     if ('ok' in limits) return limits;
-    if (selection.length === 0 && emptyFolders.length === 0) return { ok: true, value: [] };
+    if (selection.length === 0 && emptyFolders.length === 0) {
+      made?.released();
+      return { ok: true, value: [] };
+    }
+    const files = made && new MadeFiles(made);
     const first = selection.length === 1 && emptyFolders.length === 0 ? selection[0] : undefined;
     if (first !== undefined && relativePathOf(first) === '') {
       const job = this.newJob(fileOf(first), parentId, shareId, limits);
+      job.made = files?.hold(job);
       this.addRow(job, 'queued');
       this.intake.push({ kind: 'one', job });
       this.pump();
       return { ok: true, value: [job.id] };
     }
     const group = this.newGroup(selection, parentId, emptyFolders, shareId);
+    group.made = files?.hold(group);
     this.groups.set(group.id, group);
     this.intake.push({ kind: 'group', group });
     this.pump();
@@ -99,7 +108,9 @@ export class SelectionQueue extends UploadQueue {
   override dismiss(id: string) {
     const group = this.groups.get(id);
     if (group && ['queued', 'running'].includes(group.row.state)) return;
+    const job = this.internal.get(id);
     super.dismiss(id);
+    if (job && !this.internal.has(id)) job.made?.release(job);
     this.groups.delete(id);
   }
 
@@ -124,6 +135,8 @@ export class SelectionQueue extends UploadQueue {
   }
 
   protected override settled(job: Job, state: 'done' | 'failed' | 'cancelled') {
+    // A failed file with a row can be tried again.
+    if (state !== 'failed' || job.file === null) job.made?.release(job);
     const group = job.group;
     if (group === undefined) return;
     group.open -= 1;
@@ -206,6 +219,7 @@ export class SelectionQueue extends UploadQueue {
     group.next += 1;
     const job = this.newJob(fileOf(item), parentId, group.shareId, limits);
     job.group = group;
+    job.made = group.made?.hold(job);
     group.open += 1;
     group.row.state = 'running';
     if (job.small) this.internal.set(job.id, job);
@@ -308,6 +322,7 @@ export class SelectionQueue extends UploadQueue {
     }
     // Nothing of the selection is held any more: the `FileList` can go.
     group.items = [];
+    group.made?.release(group);
   }
 
   private newJob(file: File, parentId: string, shareId: string | null, limits: ServerLimits): Job {

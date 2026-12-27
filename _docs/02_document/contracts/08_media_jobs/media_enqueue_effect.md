@@ -3,7 +3,7 @@
 **Component**: 08_media_jobs
 **Producer task**: E-18/c06 — AZ-3841 (`_docs/02_tasks/done/AZ-3841_job_planner_enqueue_effect.md`)
 **Consumer tasks**: E-14/c08 (passes the effect to `publish`), E-14/c15 and E-13/c16 (integration passes with the real effect), E-22/c03 (effects list); pipeline AZ-3660
-**Version**: 1.2.0
+**Version**: 1.3.0
 **Status**: implemented in `src/components/08_media_jobs/src/enqueue_effect.rs` and `planner.rs`
 **Last Updated**: 2026-11-12
 
@@ -33,7 +33,7 @@ What 08's `CommitEffect` does inside 02's commit transaction, so the tree and tr
 | Entry | Jobs (lane) | Outputs checked against `derived` |
 |-------|------|------|
 | photo: `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/heic` (`media_policy.md` supported kinds, exact strings) | one `stills` (`image`) | `thumb`, `preview` |
-| video: `video/mp4`, `video/quicktime`, `video/x-matroska` | one `poster` (`video`), one `transcode` (`video`) | `thumb`; `transcode` |
+| video: `video/mp4`, `video/quicktime`, `video/x-matroska`, `video/mp2t` | one `poster` (`video`), one `transcode` (`video`) | `thumb`; `transcode` |
 | `vault = true`, SVG, unknown or unsupported type, no media type, size 0 | none | — |
 
 ### Priority
@@ -83,3 +83,4 @@ None. (Former point 1 decided 2026-11-12, AZ-3709; superseded 2026-11-14 by the 
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B05) |
 | 1.2.0 | 2026-11-14 | `MediaEnqueueEffect::new` and `JobPlanner::plan` without an account: the account is read per entry (`PublishedEntry::account_id`); one shared instance in 03's commit effects (IT: `effect_shared.rs`, server `composition_root`) | AZ-4311 |
 | 1.1.0 | 2026-11-12 | Implemented: constructor signatures, DB failure → `Batch(Internal)`, one priority per entry, count skipped with the hint, no statement without a planned job; open point 1 closed | AZ-3841 |
+| 1.3.0 | 2026-12-27 | `video/mp2t` planned like the other videos | AZ-4931 |

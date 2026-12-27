@@ -33,4 +33,18 @@ describe('private download files left in the browser (OPFS)', () => {
     // Assert
     expect(removed).toEqual(['dl-dn-1']);
   });
+
+  it('keeps unpacked files for a day, since an upload may still read them', async () => {
+    // Arrange
+    const { handle, removed } = directory({
+      'zip-old': NOW - 25 * STALE_AFTER_MS,
+      'zip-in-use': NOW - 2 * STALE_AFTER_MS,
+    });
+
+    // Act
+    await removeStale(handle, NOW);
+
+    // Assert
+    expect(removed).toEqual(['zip-old']);
+  });
 });

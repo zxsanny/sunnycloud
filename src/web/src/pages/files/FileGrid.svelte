@@ -33,6 +33,8 @@
     onopen,
     onmenu,
     selection,
+    over = null,
+    movable = false,
   }: {
     items: NodeView[];
     more: boolean;
@@ -41,6 +43,10 @@
     /** Asks for the menu of the selection (AZ-4762). */
     onmenu: (place: MenuPlace) => void;
     selection: Selection;
+    /** The folder a drag is over. */
+    over?: string | null;
+    /** Tiles can be dragged to a folder. */
+    movable?: boolean;
   } = $props();
 
   const viewport = new ListViewport();
@@ -120,7 +126,9 @@
     id="entry-{node.node_id}"
     class="flex min-w-0 rounded-card select-none {folder
       ? 'h-12 items-center gap-3 pr-2 pl-3'
-      : 'flex-col gap-1 p-1'} {picked
+      : 'flex-col gap-1 p-1'} {over === node.node_id
+      ? 'outline-2 outline-dashed outline-action'
+      : ''} {picked
       ? 'bg-action-subtle'
       : folder
         ? 'bg-sunken hover:bg-hover'
@@ -131,6 +139,8 @@
     aria-label={node.name}
     aria-selected={picked}
     data-entry
+    data-drop-folder={folder ? node.node_id : undefined}
+    draggable={movable}
     data-index={index}
   >
     <div class="contents" role="gridcell">

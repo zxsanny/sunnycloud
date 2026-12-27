@@ -3,9 +3,9 @@
 **Component**: 08_media_jobs (`media-shared::policy`)
 **Producer task**: E-18/c03 — AZ-3838 (`_docs/02_tasks/todo/AZ-3838_media_policy.md`)
 **Consumer tasks**: E-20/c06 (poster offset in the slot loop), E-20/c10 (policy wiring and output compliance check); in batch E-18/c06, E-18/c12
-**Version**: 1.1.0
+**Version**: 1.2.0
 **Status**: implemented in `src/media-shared/src/policy/rules.rs`
-**Last Updated**: 2026-11-07
+**Last Updated**: 2026-12-27
 
 ## Purpose
 
@@ -60,9 +60,9 @@ How the axes read the `Probe` (all comparisons ASCII case-insensitive):
 | Media types (by format; the exact type strings are those of 03's commit-time sniffer) | Kinds |
 |-------------|-------|
 | JPEG, PNG, WebP, GIF, HEIC | `[stills]` |
-| MP4, MOV, MKV | `[poster, transcode]` |
+| MP4, MOV, MKV, MPEG transport stream (.mts, .m2ts, .ts) | `[poster, transcode]` |
 
-Exact strings matched (lowercase, no parameters, like `OutputSpec::accepts`): `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/heic` give `[stills]`; `video/mp4`, `video/quicktime`, `video/x-matroska` give `[poster, transcode]`. Anything else, including `image/svg+xml`, `image/avif`, `image/heif` and `video/webm`, gives `[]`.
+Exact strings matched (lowercase, no parameters, like `OutputSpec::accepts`): `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/heic` give `[stills]`; `video/mp4`, `video/quicktime`, `video/x-matroska`, `video/mp2t` give `[poster, transcode]`. Anything else, including `image/svg+xml`, `image/avif`, `image/heif` and `video/webm`, gives `[]`.
 | SVG, `application/octet-stream`, every other type | `[]` |
 
 ## Invariants
@@ -105,3 +105,4 @@ Exact strings matched (lowercase, no parameters, like `OutputSpec::accepts`): `i
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B05) |
 | 1.0.1 | 2026-11-07 | Implemented; probe-reading rules, plan fields and exact media type strings written down; open point 3 | AZ-3838 |
 | 1.1.0 | 2026-11-08 | `cpu_transcode_plan`: the plan a failed `Remux` or failed hardware encode is rerun with (same fields as the `Transcode` of `decide`, encoder fixed to the CPU) | AZ-3872 |
+| 1.2.0 | 2026-12-27 | `video/mp2t` gives `[poster, transcode]`. The decoder now joins the fields of interlaced video in every transcode and poster; `params_version` stays 1 on purpose: a new number would hide every thumbnail and MP4 made so far until it was made again | AZ-4931 |

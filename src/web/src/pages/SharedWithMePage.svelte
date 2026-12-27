@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { ReceivedShare } from '$lib/api';
-  import { folderStore, opensInEditor } from '$lib/files';
+  import { folderStore, isZip, opensInEditor } from '$lib/files';
   import { formatDate } from '$lib/format';
   import { ACCESS_TEXT, receivedShares } from '$lib/shares';
   import { Banner, Button, EmptyState } from '$lib/ui';
@@ -21,7 +21,7 @@
   let versionsOf = $state<ReceivedShare | null>(null);
 
   function open(share: ReceivedShare) {
-    if (opensInEditor(share.item)) editing = share;
+    if (opensInEditor(share.item) || isZip(share.item)) editing = share;
     else opened = share;
   }
 

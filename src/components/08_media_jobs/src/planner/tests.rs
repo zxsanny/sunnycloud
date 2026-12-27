@@ -54,7 +54,12 @@ fn every_photo_type_gets_one_stills_job() {
 
 #[test]
 fn every_video_type_gets_a_poster_and_a_transcode_job() {
-    for media_type in ["video/mp4", "video/quicktime", "video/x-matroska"] {
+    for media_type in [
+        "video/mp4",
+        "video/quicktime",
+        "video/x-matroska",
+        "video/mp2t",
+    ] {
         // Arrange
         let entry = entry(Some(media_type));
 

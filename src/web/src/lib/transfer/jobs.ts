@@ -1,5 +1,6 @@
 import type { Api } from '$lib/api';
 import type { DownloadEnv, DownloadOutcome } from './downloadPlan';
+import type { Scratch } from './archives';
 import type { UploadError } from './errors';
 import type { FromWorker, LeftOut, ToWorker } from './protocol';
 import type { FolderMaker } from './folders';
@@ -68,8 +69,37 @@ export interface Job {
   /** A vault file: already encrypted, sent with the wrapped key and without a modified time. It has no resume record:
    * the same file encrypted again is different bytes. */
   sealed?: { clientMeta: Record<string, unknown>; ended: (end: SealedUploadEnd) => void };
+  /** The browser made the file: it leaves no resume record, since nobody can select it again. */
+  made?: MadeFiles;
   /** Cancelled while its request was on the wire: whatever comes back, nothing further is sent for it. */
   cancelled?: boolean;
+}
+
+/** An upload of files that the browser made (out of a zip, or a zip). */
+export interface MadeUpload {
+  /** The new content is a version of an existing file: the revision it was made from. For a single file only. */
+  baseRevision?: string;
+  /** Nothing reads the files any more: they are uploaded or given up, and no row offers to try again. */
+  released: () => void;
+}
+
+/** Who may still read the files of one `MadeUpload`: its selection, and every file that can be tried again. */
+export class MadeFiles {
+  private readonly holders = new Set<object>();
+  constructor(private readonly upload: MadeUpload) {}
+
+  get baseRevision() {
+    return this.upload.baseRevision;
+  }
+
+  hold(holder: object): this {
+    this.holders.add(holder);
+    return this;
+  }
+
+  release(holder: object) {
+    if (this.holders.delete(holder) && this.holders.size === 0) this.upload.released();
+  }
 }
 
 /** An encrypted file of the vault, with its encrypted name. */
@@ -113,6 +143,7 @@ export interface Group {
   /** Ended without being committed (each with its own row, or all with the selection's error). */
   failed: number;
   cancelled: boolean;
+  made?: MadeFiles;
 }
 
 export interface BatchInFlight {
@@ -146,6 +177,8 @@ export interface TransferDeps {
   accountId?: () => string | null;
   /** What this browser offers for downloads. Without it `download` cannot run. */
   download?: DownloadEnv;
+  /** Room for unpacked and packed files. Without it they are held in memory. */
+  scratch?: Scratch;
   /** `web.hash_verify_max_ff_safari`; the default is 2 GiB. */
   hashVerifyMax?: number;
 }

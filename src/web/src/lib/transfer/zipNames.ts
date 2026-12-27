@@ -45,11 +45,18 @@ export function savedName(name: string, kind: string, added = ''): string {
 /** The names of one folder. Two that a computer may take for one get a number: the vault's server cannot compare them. */
 export class FolderNames {
   private readonly taken = new Set<string>();
+  /** Where to go on counting: a zip can hold the same name a hundred thousand times. */
+  private readonly next = new Map<string, number>();
 
   free(name: string, kind: string): string {
     let free = savedName(name, kind);
-    for (let count = 2; this.taken.has(nameKey(free)); count += 1)
-      free = savedName(name, kind, ` (${count})`);
+    const wanted = nameKey(free);
+    if (this.taken.has(wanted)) {
+      let count = this.next.get(wanted) ?? 2;
+      do free = savedName(name, kind, ` (${count++})`);
+      while (this.taken.has(nameKey(free)));
+      this.next.set(wanted, count);
+    }
     this.taken.add(nameKey(free));
     return free;
   }

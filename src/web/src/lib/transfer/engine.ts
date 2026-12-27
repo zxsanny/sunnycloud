@@ -304,6 +304,7 @@ export class UploadEngine {
         declared_size: size,
         client_key: clientKey,
         content_hash: hex(wasm.rollup(hashes)),
+        base_revision: m.type === 'upload' ? m.baseRevision : undefined,
       },
       signal,
     );
@@ -459,6 +460,7 @@ export class UploadEngine {
                   client_mtime:
                     m.clientMtime === undefined ? undefined : new Date(m.clientMtime).toISOString(),
                   client_meta: m.type === 'upload' ? m.clientMeta : undefined,
+                  base_revision: m.type === 'upload' ? m.baseRevision : undefined,
                 },
                 signal,
               );

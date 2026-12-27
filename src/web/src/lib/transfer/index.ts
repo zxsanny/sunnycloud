@@ -1,7 +1,7 @@
 import { api } from '$lib/api';
 import { notices } from '$lib/notices';
 import { session } from '$lib/session';
-import { browserDownloadEnv } from './browserEnv';
+import { browserDownloadEnv, browserScratch, removeOldPrivateFiles } from './browserEnv';
 import { LinkTransfer, recordOwnerOf, type LinkDeps } from './linkTransfer.svelte';
 import { ResumeStore } from './resume';
 import type { WorkerLike } from './jobs';
@@ -29,6 +29,10 @@ export { matchesRecord } from './resume';
 export type { ResumeRecord } from './resume';
 export { LinkTransfer } from './linkTransfer.svelte';
 export { TransferService } from './service.svelte';
+export type { ArchiveResult, Unpacked } from './archives';
+export { archiveFailureText } from './errors';
+export type { ArchiveFailure, RemoteZip, ZipEntry } from './protocol';
+export { zipItemOf } from './zipSource';
 export type { SaveResult, SaveTarget } from './saves';
 export { browserDownloadEnv } from './browserEnv';
 export { FolderNames, fitsZip, safeName, savedName } from './zipNames';
@@ -55,6 +59,7 @@ export const transfer = new TransferService({
   resume,
   accountId: () => session.account?.id ?? null,
   download: browserDownloadEnv(),
+  scratch: browserScratch(),
 });
 
 /** The uploads of a visitor through a link, with those of an earlier visit listed as stopped. */
@@ -70,4 +75,7 @@ export async function openLinkTransfer(
 
 // A page that is closed, frozen or sent to the back-forward cache takes its Worker with it: the uploads stop and
 // keep their resume records.
-if (typeof window !== 'undefined') window.addEventListener('pagehide', () => transfer.suspend());
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => transfer.suspend());
+  void removeOldPrivateFiles();
+}

@@ -3,9 +3,9 @@
 **Component**: 16_web_app
 **Producer task**: E-26/c09 — `_docs/02_tasks/todo/B12-10_transfer_service_small_path.md` (facade, `enqueueUpload`, `cancelUpload`, `progress`); contributors E-26/c10 `B12-11_worker_large_upload.md` (Worker protocol, large path), E-26/c11 `B12-12_resume_edit_detection.md` (`resumeUpload`, resume record), E-26/c12 `B12-13_download_strategies.md` (`download`); keys assigned at Step 4
 **Consumer tasks**: E-26/c08 (file browser row actions), E-26/c13 (public share page download), E-26/c17 (open action download offer), E-26/c19b (50 GiB runs), E-26/n01 (vault page, v1.2, needs the minor version below), pipeline `AZ-3671_pipeline_web_transfer`; resolved at Step 4
-**Version**: 1.6.0
+**Version**: 1.7.0
 **Status**: draft
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-27
 
 ## Purpose
 
@@ -86,10 +86,13 @@ interface TransferService {
     targetFolder: NodeId,
     emptyFolders?: string[],
     shareId?: string | null,                         // the share that gives access to `targetFolder` (1.3.0)
+    made?: { baseRevision?: string; released(): void },   // files the browser made: no resume record; `released` once no row reads them any more (1.7.0)
   ): Promise<{ ok: true; value: UploadJobId[] } | { ok: false; error: { code: UploadError; text: string } }>;
   resumeUpload(file: File, job: UploadJobId): Promise<Result<ResumeOutcome, ResumeError>>;
   resumeSame(files: File[]): { changed: string[]; unknown: string[] };   // files picked for all stopped uploads (1.3.0)
   cancelUpload(job: UploadJobId): Promise<void>;
+  archives: Archives;                              // opens and makes zips (1.7.0, below)
+  saveMade(file: File, drop: () => void): void;     // one file out of a zip, to the computer; `drop` ten minutes later (1.7.0)
   download(target: DownloadTarget): Promise<DownloadOutcome>;
   downloadItems(items: NodeView[], shareId: string | null): Promise<DownloadOutcome>;   // one file, or one zip (1.5.0)
   cancelDownload(job: string): void;                // a running download; nothing of it is kept (1.5.0)
@@ -167,6 +170,21 @@ Selections (1.1.0): a folder upload creates each folder once with `POST /api/v1/
 | Worker → page | `zipProgress` | job id, `bytesDone`, `size`, `files` |
 | Worker → page | `downloadProgress` / `downloadDone` (`file` for an OPFS sink) / `downloadFailed` | job id, bytes done / the finished file / `DownloadFailure` |
 
+| page → Worker | `zipList` | job id, the zip (`source`, `size`, `hash`) |
+| page → Worker | `unzip` | job id, the zip, entries (their places in the list), `password`, sink, `maxBytes` |
+| page → Worker | `pack` | job id, `shareId`, items (as in `zip`), `password`, `into` (a zip and a sink for its copy, or null), sink, `maxBytes` |
+| Worker → page | `zipListed` / `unzipped` / `packed` | job id, the entries / one file with where each unpacked file lies in it, and the folders / the zip |
+| Worker → page | `archiveProgress` / `archiveFailed` | job id, bytes done and size / `ArchiveFailure`, `path?` |
+
+### Zips (1.7.0, AZ-4933, AZ-4934)
+
+`Archives` has `list`, `unzip` and `pack`. Each takes an `AbortSignal` and answers `{ ok: true, value }` or `{ ok: false, reason: ArchiveFailure, path? }`; none makes a row in the transfers panel. What they make is one private browser file (OPFS, name `zip-…`; in memory, at most 2 GiB, where the browser has none) and is uploaded with `enqueueUpload(…, made)`. `drop()` of the answer removes it. A file whose tab was closed is removed at the first visit after a day.
+
+- Listing and extracting read only the parts of the zip that they need, from one revision. Those parts are not checked against the server's hash, which is of the whole file; each unpacked file is checked with the checksum in the zip.
+- Names are made safe and unique before the page sees them. One bad file ends the whole `unzip`: no file of it reaches the page.
+- `pack` reads every item, and the zip that is added to, as a verified download. One that cannot be read ends it. It writes AES-256 (AE-2) or no encryption.
+- The password goes from the dialog to the Worker and nowhere else.
+
 ### Resume record (IndexedDB, per signed-in account)
 
 | Field | Type | Note |
@@ -232,3 +250,4 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 | 1.4.0 | 2026-12-17 | `uploadSealed`: one encrypted file of the vault, with its sealed name and wrapped key, without a modified time and without a resume record | AZ-3954 |
 | 1.5.0 | 2026-12-23 | `downloadItems`: folders and several items as one verified zip (`SavedPartly`, `leftOut`, `TooLarge`, `NothingSaved`, `zip` and `zipProgress` messages, the `memory` sink); `cancelDownload`; `saveFile` without `baseRevision` makes a new file | AZ-4762 |
 | 1.6.0 | 2026-12-24 | `LinkTransfer`: a visitor's uploads through a link; the Worker message `link`; errors `LinkFull`, `CannotReceive` | AZ-4789 |
+| 1.7.0 | 2026-12-27 | `archives` (`list`, `unzip`, `pack`), `saveMade`, the `made` argument of `enqueueUpload`, `baseRevision` of large uploads, the zip messages | AZ-4933, AZ-4934 |

@@ -3,7 +3,7 @@
 **Component**: 03_transfer
 **Producer task**: E-14/c08 — `_docs/02_tasks/todo/B03-24_transfer_commit_upload.md` (contributor: E-14/c09 `B03-25_transfer_commit_batch.md`; response mapping decided by spike E-14/c01); keys assigned at Step 4
 **Consumer tasks**: E-13/c16, E-14/c12, E-14/c15, E-14/c16 (this batch); E-21/c02, E-21/c13 (11), E-22/c03 (composition root), E-23/E-26/E-27 through the HTTP API, resolved at Step 4
-**Version**: 1.10.0
+**Version**: 1.11.0
 **Status**: frozen for the response mapping (G-03-3 decided 2026-11-11); the producer task still passes review
 **Last Updated**: 2026-12-16
 
@@ -47,7 +47,7 @@ Vault file limit (v1.2, E-30/c01, AZ-3927): `BlobCommitEffect` and `StagedCommit
 - A `base_revision` the account has no revision for (unknown or foreign) is ignored, as `start_upload` ignores it: the target is `New{parent_id, name}`.
 - `NewRevision.reserved_bytes` is the session's declared size (a large session reserves exactly that until commit).
 - `NoChange` (the upload's content already is the file's current revision): `BlobCommitEffect` deletes the session row and the unused blob row instead of keeping a committed-key record; the file is discarded after COMMIT (best effort, logged; a leftover is the orphan sweeper's). The answer is `Committed{node_id, revision_id = existing, no conflict_copy}`.
-- Sniffed types (03's own sniffer, owner decision 2026-11-14; JPEG, WebP and MP4 follow 08's output-check rules): `image/jpeg`, `image/png`, `image/gif`, `image/webp`, `image/avif`, `image/heic`, `video/mp4`, `video/quicktime`, `video/webm`, `video/x-matroska`, `text/html`, `application/pdf`; anything else has no type. A head that starts like a binary type but carries `<script`, `<html`, `<iframe`, `<svg`, `<body` or `<!doctype html` anywhere (a polyglot) is `text/html` (AZ-3758).
+- Sniffed types (03's own sniffer, owner decision 2026-11-14; JPEG, WebP and MP4 follow 08's output-check rules): `image/jpeg`, `image/png`, `image/gif`, `image/webp`, `image/avif`, `image/heic`, `video/mp4`, `video/quicktime`, `video/webm`, `video/x-matroska`, `video/mp2t` (MPEG transport stream: the sync byte in three packets of 188 or 192 bytes), `text/html`, `application/pdf`; anything else has no type. A head that starts like a binary type but carries `<script`, `<html`, `<iframe`, `<svg`, `<body` or `<!doctype html` anywhere (a polyglot) is `text/html` (AZ-3758).
 - Metrics: `commits_total{kind = block_list, result = committed | refused | failed}` (refused = a typed error, failed = `Unexpected`), `commit_duration_seconds{kind = block_list}` for every call, `upload_sessions_total{result = committed}`.
 
 `commit_batch` details (AZ-3754):
@@ -113,3 +113,4 @@ Vault file limit (v1.2, E-30/c01, AZ-3927): `BlobCommitEffect` and `StagedCommit
 | 1.8.0 | 2026-12-16 | Commits of a member of a share (`SharedUploads`): receipts per person, errors `NotFound` and `Forbidden`; rules in `06_sharing/user_shares.md` | AZ-4670 |
 | 1.9.0 | 2026-12-17 | `conflict_copy` of a save to a file shared on its own is the file itself | AZ-4680 |
 | 1.10.0 | 2026-12-16 | v1.2: 02's `VaultEntryNotEncrypted` passed on by `commit_upload` and as a batch entry's error | AZ-4662 |
+| 1.11.0 | 2026-12-27 | The sniffer knows `video/mp2t`; files stored before get it once, by name (migration `20261227100000`) | AZ-4931 |
