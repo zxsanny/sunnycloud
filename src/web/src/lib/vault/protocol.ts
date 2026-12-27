@@ -66,6 +66,11 @@ export interface Calls {
     args: { file: Blob; name: string; maxBytes: number; job: string };
     result: SealedFile;
   };
+  /** The next version of a file: it keeps the id and the name that `listed` holds, under a new key. */
+  encryptVersion: {
+    args: { file: Blob; listed: string; maxBytes: number };
+    result: { content: Blob; envelope: string };
+  };
   decryptFile: {
     args: Encrypted & { sink: DownloadSink };
     /** The file, when the browser still has to save it. */

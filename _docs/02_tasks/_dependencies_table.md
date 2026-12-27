@@ -599,3 +599,4 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4932 | drag_and_drop | 3 | AZ-4701 | AZ-3624 |
 | AZ-4933 | open_zip | 5 | None | AZ-3624 |
 | AZ-4934 | make_zip | 5 | AZ-4933 | AZ-3624 |
+| AZ-4937 | vault_office_editing | 8 | None | None |

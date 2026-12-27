@@ -40,6 +40,10 @@ How to run items 5 to 7: `src/vault-core/ci/vault-core-ci.sh native` and `wasm`;
 7. The Android app: after the lock the vault key is gone from the memory of the process, but the typed passphrase and the
    recovery key are not. They pass through Flutter's text field, its messages and the Android keyboard interface, which have
    no way to wipe a text. Is that acceptable, or must the two be typed in a field of our own outside Flutter?
+8. Excel and Word files of a vault are edited in the page (AZ-4937): the decrypted file is in the memory of the page, of two
+   Workers and of two third-party engines (`betteroffice-xlsx`, `@betteroffice/docx`) that parse it, until the editor is
+   closed. A new version keeps the file's id and stored name and gets a key and a nonce prefix of its own. Is that sound?
+   See `src/web/src/lib/vault/editing.ts`, `encryptVersion` in `engine.ts`, and `src/web/src/lib/live/room/`.
 
 ## Results
 

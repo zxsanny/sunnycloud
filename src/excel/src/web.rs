@@ -10,7 +10,8 @@ use wasm_bindgen::prelude::*;
 use xlsx_render::display_text;
 
 use crate::area::cell;
-use crate::{Area, Book, Copy, Edit, Entry, Followed, Refusal, Typed};
+use crate::state::{State, part};
+use crate::{Area, Copy, Edit, Entry, Followed, Refusal, Typed};
 
 /// Cells looked at or changed at once, at most; the engine's own limit for looks.
 const MOST_CELLS: u64 = 100_000;
@@ -83,28 +84,17 @@ fn text(error: impl ToString) -> JsError {
     JsError::new(&error.to_string())
 }
 
-/// One part behind its length, and the rest.
-fn part(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
-    let (length, rest) = bytes.split_first_chunk()?;
-    rest.split_at_checked(usize::try_from(u32::from_le_bytes(*length)).ok()?)
-}
-
 #[wasm_bindgen]
 impl Sheets {
     /// Opens the `State` the server sent.
     #[wasm_bindgen(constructor)]
     pub fn new(state: &[u8]) -> Result<Sheets, JsError> {
         let cut = || JsError::new("the state is cut off");
-        let (at, rest) = state.split_first_chunk().ok_or_else(cut)?;
-        let (now, rest) = rest.split_first_chunk().ok_or_else(cut)?;
-        let (file, log) = part(rest).ok_or_else(cut)?;
-        let at = u64::from_le_bytes(*at);
-        let mut book = Book::open(file, at).map_err(text)?;
-        book.starts_at(at, f64::from_le_bytes(*now));
+        let state = State::read(state).ok_or_else(cut)?;
         let mut sheets = Sheets {
-            copy: Copy::new(book),
+            copy: Copy::new(state.book().map_err(text)?),
         };
-        if !sheets.follow_all(log)? {
+        if !sheets.follow_all(state.log)? {
             return Err(JsError::new("the log does not fit the file"));
         }
         Ok(sheets)
@@ -113,13 +103,12 @@ impl Sheets {
     /// Takes the edits of a `State` without a file: what this copy missed. `false` when it has to be opened anew.
     pub fn missed(&mut self, state: &[u8]) -> Result<bool, JsError> {
         let cut = || JsError::new("the state is cut off");
-        let (_, rest) = state.split_at_checked(16).ok_or_else(cut)?;
-        let (file, log) = part(rest).ok_or_else(cut)?;
-        if !file.is_empty() {
+        let state = State::read(state).ok_or_else(cut)?;
+        if !state.file.is_empty() {
             return Ok(false);
         }
         self.copy.send_again();
-        self.follow_all(log)
+        self.follow_all(state.log)
     }
 
     fn follow_all(&mut self, mut log: &[u8]) -> Result<bool, JsError> {

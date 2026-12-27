@@ -3,6 +3,7 @@
   import type { LiveOptions, LiveWord, TakenBack, WordView } from '$lib/live';
   import { Banner, Button, CopyButton } from '$lib/ui';
   import LiveDialog from './LiveDialog.svelte';
+  import type { SealedFile } from './sealedFile';
 
   interface Props {
     node: NodeView;
@@ -11,6 +12,8 @@
     onclose: () => void;
     /** Brings the page behind the editor up to date. */
     onsaved?: () => void;
+    /** Set for a file of a vault. */
+    sealed?: SealedFile;
   }
 
   let { node, ...rest }: Props = $props();
@@ -66,7 +69,7 @@
   <div class="relative min-h-0 w-full flex-1 overflow-hidden rounded-card border border-line">
     {#if live?.word && code}
       {#key live.word}
-        <code.WordPages {live} word={live.word} name={node.name} bind:view />
+        <code.WordPages {live} word={live.word} name={rest.sealed?.label ?? node.name} bind:view />
       {/key}
     {/if}
   </div>

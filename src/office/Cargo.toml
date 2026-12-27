@@ -22,7 +22,6 @@ betteroffice-opc = "=0.7.1"
 landlock = "0.4.8"
 libc = "0.2"
 office-shared = { path = "../office-shared" }
-quick-xml = "0.41"
 sc_config = { path = "../shared/config" }
 sc_observability = { path = "../shared/observability" }
 serde_json = { workspace = true }

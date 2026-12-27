@@ -101,6 +101,8 @@ export class VaultEngine {
         return this.renameEntry(request.args);
       case 'encryptFile':
         return this.encryptFile(request.args);
+      case 'encryptVersion':
+        return this.encryptVersion(request.args);
       case 'decryptFile':
         return this.decryptFile(request.args);
       case 'zipOpen':
@@ -252,10 +254,33 @@ export class VaultEngine {
     const vault = this.open();
     const name = this.allowed(args.name);
     const id = this.deps.core.new_file_id(this.random());
-    const sealedName = this.sealed(() => vault.seal_file_name(name, id, this.random()));
+    try {
+      const sealedName = this.sealed(() => vault.seal_file_name(name, id, this.random()));
+      const content = await this.encrypt(file, id, maxBytes, this.progress(job));
+      return { ...content, name: sealedName };
+    } finally {
+      id.free();
+    }
+  }
+
+  private async encryptVersion(args: Args<'encryptVersion'>): Promise<Answer<'encryptVersion'>> {
+    const id = this.fileId(args.listed);
+    try {
+      return await this.encrypt(args.file, id, args.maxBytes, () => undefined);
+    } finally {
+      id.free();
+    }
+  }
+
+  private async encrypt(
+    file: Blob,
+    id: VaultCore.FileId,
+    maxBytes: number,
+    progress: (bytesDone: number) => void,
+  ): Promise<{ content: Blob; envelope: string }> {
+    const vault = this.open();
     const stream = vault.begin_encrypt(id, BigInt(file.size), BigInt(maxBytes), this.random());
     try {
-      const progress = this.progress(job);
       const size = stream.chunk_size();
       const parts: Blob[] = [];
       // An empty file is one empty chunk: without a last chunk it would count as cut short.
@@ -267,10 +292,9 @@ export class VaultEngine {
       }
       const envelope = stream.envelope();
       stream.finish();
-      return { content: new Blob(parts), name: sealedName, envelope };
+      return { content: new Blob(parts), envelope };
     } finally {
       stream.free();
-      id.free();
     }
   }
 

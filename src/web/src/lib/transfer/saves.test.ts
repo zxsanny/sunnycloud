@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { patternBytes } from '../../../tests/support/files';
 import { json } from '../../../tests/support/http';
 import { inProcessWorker, pageApi } from '../../../tests/support/inProcessWorker';
 import { UploadServer } from '../../../tests/support/uploadServer';
@@ -45,7 +46,7 @@ const committed = { status: 'committed', node_id: NODE, revision_id: REVISION };
 const text = () => new Blob(['edited text\n']);
 
 describe('saving an edited file', () => {
-  it('stages the text and commits it on the revision the edit started from, with no transfer row', async () => {
+  it('stages the text and commits it on the revision the edit commits from, with no transfer row', async () => {
     // Arrange
     const { server, service, answer, batches } = setup();
     answer(committed);
@@ -94,6 +95,24 @@ describe('saving an edited file', () => {
     expect(batches[1]?.commit_id).toBe(batches[0]?.commit_id);
   });
 
+  it('commits nothing once the changes are discarded', async () => {
+    // Arrange
+    const { server, service, answer, batches } = setup();
+    answer(committed);
+    const discard = new AbortController();
+    server.faults.push((_, route) => {
+      if (route === 'PUT /api/v1/staged-uploads/:id') discard.abort();
+      return undefined;
+    });
+
+    // Act
+    const result = await service.saveFile(text(), { ...target, signal: discard.signal });
+
+    // Assert
+    expect(result.ok).toBe(false);
+    expect(batches).toEqual([]);
+  });
+
   it('says why the server refused the file', async () => {
     // Arrange
     const { service, answer } = setup();
@@ -133,15 +152,31 @@ describe('saving an edited file', () => {
     expect([first.ok, second.ok]).toEqual([false, false]);
   });
 
-  it('refuses a text above 2 MiB without sending it', async () => {
+  it('sends a file above 2 MiB in blocks, on the same revision and with its client meta', async () => {
     // Arrange
     const { server, service } = setup();
+    const commits: { base_revision?: string; client_meta?: unknown }[] = [];
+    server.faults.push((request, route) => {
+      if (route !== 'POST /api/v1/commits') return undefined;
+      void request
+        .clone()
+        .json()
+        .then((body) => commits.push(body));
+      return undefined;
+    });
+    const content = new Blob([patternBytes(3 * 1024 * 1024)]);
 
     // Act
-    const result = await service.saveFile(new Blob([new Uint8Array(2 * 1024 * 1024 + 1)]), target);
+    const result = await service.saveFile(content, { ...target, clientMeta: { key: 'wrapped' } });
 
     // Assert
-    expect(result.ok).toBe(false);
-    expect(server.requests).toEqual(['GET /api/v1/server-info']);
+    expect(result).toMatchObject({ ok: true, value: { conflictCopy: false } });
+    expect(commits).toEqual([
+      expect.objectContaining({
+        base_revision: target.baseRevision,
+        client_meta: { key: 'wrapped' },
+      }),
+    ]);
+    expect(service.jobs).toEqual([]);
   });
 });

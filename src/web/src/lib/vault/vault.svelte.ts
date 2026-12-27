@@ -3,6 +3,7 @@ import type { ApiError, NodeView } from '$lib/api';
 import { UPLOAD_ERROR_TEXT, savedName } from '$lib/transfer';
 import { AddingRun } from './adding.svelte';
 import type { VaultResult } from './client';
+import { OpenFile, readFile } from './editing';
 import type { KnownRecord } from './known';
 import type { VaultDeps, VaultJob, VaultPhase } from './types';
 export type { VaultDeps, VaultJob, VaultPhase } from './types';
@@ -597,7 +598,7 @@ export class VaultStore {
 
   /** Reads, checks and decrypts a file, then saves it. Nothing is saved when any part of it was altered. */
   async download(node: NodeView) {
-    const { api, client, download } = this.deps;
+    const { download } = this.deps;
     const label = this.labelOf(node);
     if (label === null || !node.current_revision) return;
     // A name in the vault can be longer than a disk takes.
@@ -622,27 +623,22 @@ export class VaultStore {
       size,
     });
     job.state = 'decrypting';
-    const { shareId } = this;
-    const tree = shareId === null ? api : api.received(shareId);
-    const revision = await tree.getRevision(node.current_revision);
-    if (!revision.ok) return this.fail(job, failureText({ code: 'Network' }));
-    const { revision_id: id, content_hash: hash, client_meta: meta } = revision.value;
-    const saved = await client.callWithProgress(
-      'decryptFile',
-      {
-        listed: node.name,
-        envelope: JSON.stringify(meta ?? null),
-        source: { kind: 'revision', id, shareId },
-        size: revision.value.size,
-        hash,
-        sink,
-        job: job.id,
-      },
+    const saved = await readFile(
+      this.deps,
+      this.shareId,
+      node,
+      sink,
+      job.id,
       (done) => (job.bytesDone = done),
     );
     if (!saved.ok) return this.fail(job, failureText(saved.failure));
     if (saved.value.file !== null) download.saveFile(new File([saved.value.file], target), target);
     this.dismiss(job.id);
+  }
+
+  /** For an editor on this page. */
+  openFile(node: NodeView): OpenFile {
+    return new OpenFile(this.deps, this.shareId, this.maxBytes, node);
   }
 
   private addJob(job: Pick<VaultJob, 'name' | 'parentId' | 'direction' | 'size'>): VaultJob {

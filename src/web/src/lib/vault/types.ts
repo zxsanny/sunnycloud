@@ -1,5 +1,11 @@
 import type { Api } from '$lib/api';
-import type { DownloadEnv, SealedUpload, SealedUploadStarted } from '$lib/transfer';
+import type {
+  DownloadEnv,
+  SaveResult,
+  SaveTarget,
+  SealedUpload,
+  SealedUploadStarted,
+} from '$lib/transfer';
 import type { VaultClient } from './client';
 import type { KnownRecord } from './known';
 
@@ -42,6 +48,8 @@ export interface VaultDeps {
   /** What the browser remembers of one vault: the account's own, or one shared with the person. */
   record: (accountId: string, vaultId: string, shared: boolean) => KnownRecord;
   upload: (file: SealedUpload) => Promise<SealedUploadStarted>;
+  /** Stores the next version of a file that is encrypted already. */
+  save: (content: Blob, target: SaveTarget) => Promise<SaveResult>;
   cancelUpload: (id: string) => void;
   /** Bytes of an upload that the server has. */
   uploaded: (id: string) => number;

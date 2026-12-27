@@ -19,6 +19,10 @@ export interface SaveTarget {
   parentId: string;
   name: string;
   baseRevision?: string;
+  /** Of an encrypted file: what its reader needs besides the key (a vault file's wrapped key). */
+  clientMeta?: Record<string, unknown>;
+  /** Stops the save as long as the server has not been asked to commit it. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -43,8 +47,8 @@ const refusal = (error: UploadError, { shareId }: SaveTarget) =>
   );
 
 /**
- * Saves of edited files: the small-file path of an upload (stage, then a batch of one) with a base revision. They
- * have no row in the transfer panel; the editor waits for the answer.
+ * Saves of edited files with a base revision: on the small-file path of an upload (stage, then a batch of one), or in
+ * blocks when the file is above its limit. They have no row in the transfer panel; the editor waits for the answer.
  */
 export class Saves {
   private readonly open = new Map<string, Save>();
@@ -55,11 +59,21 @@ export class Saves {
     private readonly send: (message: ToWorker) => void,
   ) {}
 
-  start(content: Blob, target: SaveTarget): Promise<SaveResult> {
+  /** `lanes`: how many connections a file above the small-file limit may use; null for a smaller one. */
+  start(content: Blob, target: SaveTarget, lanes: number | null): Promise<SaveResult> {
     const id = `save-${(this.counter += 1)}`;
     return new Promise((answer) => {
       this.open.set(id, { ...target, attempts: 1, answer });
-      this.send({ type: 'stage', job: id, shareId: target.shareId, file: content });
+      const { shareId, parentId, name, baseRevision, clientMeta, signal } = target;
+      signal?.addEventListener('abort', () => {
+        if (this.open.has(id)) this.send({ type: 'cancel', job: id });
+      });
+      if (lanes === null) return this.send({ type: 'stage', job: id, shareId, file: content });
+      const file = new File([content], name);
+      this.send({
+        type: 'upload',
+        ...{ job: id, shareId, file, parentId, name, lanes, clientMeta, baseRevision },
+      });
     });
   }
 
@@ -71,7 +85,11 @@ export class Saves {
     switch (m.type) {
       case 'staged':
         save.stagedKey = m.stagedKey;
-        this.commit(id, save);
+        if (save.signal?.aborted) this.end(id, save, refusal('Failed', save));
+        else this.commit(id, save);
+        break;
+      case 'cancelled':
+        this.end(id, save, refusal('Failed', save));
         break;
       case 'stageFailed':
         this.fail(id, save, m.failure);
@@ -89,6 +107,17 @@ export class Saves {
         });
         break;
       }
+      case 'done': {
+        const { nodeId, revisionId, conflictCopy } = m;
+        this.end(id, save, {
+          ok: true,
+          value: { nodeId: nodeId ?? '', revisionId, conflictCopy },
+        });
+        break;
+      }
+      case 'failed':
+        this.fail(id, save, m.failure);
+        break;
       case 'batchFailed':
         save.commitId = m.commitId;
         this.retryOrFail(id, save, m.failure);
@@ -114,6 +143,7 @@ export class Saves {
           parentId: save.parentId,
           name: save.name,
           baseRevision: save.baseRevision,
+          clientMeta: save.clientMeta,
         },
       ],
     });

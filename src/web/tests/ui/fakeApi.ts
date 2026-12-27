@@ -3,7 +3,7 @@ import { ContentServer } from '../support/contentServer';
 import { json, problem } from '../support/http';
 import { changeBytes, helloBytes } from '../support/realtimeFrames';
 import { TreeServer } from '../support/treeServer';
-import { UploadServer, type ServerOptions } from '../support/uploadServer';
+import { UploadServer, type Committed, type ServerOptions } from '../support/uploadServer';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -116,9 +116,24 @@ export class FakeApi {
     return answer;
   }
 
+  /** The file whose current revision is `base` has a new one. */
+  private nextVersion(
+    { id, bytes, clientMeta, base }: NonNullable<Committed['revision']>,
+    size: number,
+  ) {
+    const node = [...this.tree.nodes.values()].find((one) => one.current_revision === base);
+    if (!node) throw new Error('a save on a revision that is not the current one');
+    Object.assign(node, { current_revision: id, size });
+    this.content.files.set(id, { name: node.name, bytes, clientMeta });
+  }
+
   /** A committed upload becomes a file of its folder, as the real server's listing shows it. */
   private mirror() {
     for (const upload of this.uploads.nodes.slice(this.mirrored)) {
+      if (upload.revision?.base !== undefined) {
+        this.nextVersion(upload.revision, upload.size);
+        continue;
+      }
       const parent = this.tree.nodes.get(upload.parentId);
       const extension = upload.name.split('.').pop() ?? '';
       if (parent) {

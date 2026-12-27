@@ -37,10 +37,11 @@ export class TransferService extends DownloadQueue {
   async saveFile(content: Blob, target: SaveTarget): Promise<SaveResult> {
     const limits = await this.loadLimits();
     if ('ok' in limits) return limits;
-    if (content.size > limits.smallFileMax) {
-      return refuse('SizeTooLarge', 'The text is too large to save from the browser (over 2 MB).');
-    }
-    return this.saves.start(content, target);
+    return this.saves.start(
+      content,
+      target,
+      content.size > limits.smallFileMax ? limits.lanes : null,
+    );
   }
 
   /**

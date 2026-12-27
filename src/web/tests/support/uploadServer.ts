@@ -17,7 +17,7 @@ export interface Committed {
   size: number;
   contentHash: string;
   /** Of a file that came through the small-file batch: what its revision answers. */
-  revision?: { id: string; bytes: Uint8Array; clientMeta: unknown };
+  revision?: { id: string; bytes: Uint8Array; clientMeta: unknown; base?: string };
 }
 
 export interface ServerOptions {
@@ -135,7 +135,13 @@ export class UploadServer {
 
   private commitBatch(body: {
     commit_id: string;
-    entries: { staged_key: string; parent_id: string; name: string; client_meta?: unknown }[];
+    entries: {
+      staged_key: string;
+      parent_id: string;
+      name: string;
+      client_meta?: unknown;
+      base_revision?: string;
+    }[];
   }): Response {
     this.batches.push({ commitId: body.commit_id, entries: body.entries.length });
     const stored = this.receipts.get(body.commit_id);
@@ -153,7 +159,12 @@ export class UploadServer {
         parentId: entry.parent_id,
         size: staged.body.length,
         contentHash: hex(wasm.rollup(wasm.hash_block(staged.body))),
-        revision: { id: this.id(), bytes: staged.body, clientMeta: entry.client_meta ?? null },
+        revision: {
+          id: this.id(),
+          bytes: staged.body,
+          clientMeta: entry.client_meta ?? null,
+          base: entry.base_revision,
+        },
       };
       this.nodes.push(node);
       return { status: 'committed', node_id: node.nodeId, revision_id: node.revision.id };

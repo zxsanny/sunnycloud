@@ -9,6 +9,7 @@ export { isTaken } from './names';
 export type { VaultEntry } from './names';
 export { failureText, limitText } from './texts';
 export type { VaultJob } from './vault.svelte';
+export type { OpenFile } from './editing';
 export type { ZipRun } from './zipDownload.svelte';
 
 export { VaultList } from './list.svelte';
@@ -28,6 +29,7 @@ export const vault = new VaultStore({
   },
   record: (accountId, vaultId, shared) => new KnownRecord(accountId, localStorage, vaultId, shared),
   upload: (file) => transfer.uploadSealed(file),
+  save: (content, target) => transfer.saveFile(content, target),
   cancelUpload: (id) => transfer.cancelUpload(id),
   uploaded: (id) => transfer.jobs.find((job) => job.id === id)?.bytesDone ?? 0,
   download: browserDownloadEnv(),

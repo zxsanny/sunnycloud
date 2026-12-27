@@ -147,4 +147,4 @@ role: launcher
   - session: uds:/run/user/1000/cc-socks/1904517.sock
   - tasks: AZ-4931 to AZ-4934 Play MTS videos, drag and drop, open and make zip files (14 pts)
   - expected done: 2026-12-28T12:00Z
-  - status: merge reverted: check-no-sql-now (2026-12-27, b0dd2bbd; the merge was never pushed; waits for a new DONE)
+  - status: merged (2026-12-27T12:17Z, 6fd24541)

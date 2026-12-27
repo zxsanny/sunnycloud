@@ -111,11 +111,35 @@ function frame(type: number, ...parts: Uint8Array[]): Uint8Array {
 export const encodeJoin = (roomId: string | null, stateVector: Uint8Array) =>
   frame(0x01, roomId === null ? new Uint8Array(16) : bytesOfUuid(roomId), stateVector);
 
-export function encodeEdit(seq: number, update: Uint8Array): Uint8Array {
-  const number = new Uint8Array(4);
-  new DataView(number.buffer).setUint32(0, seq, true);
-  return frame(0x02, number, update);
+function number32(value: number): Uint8Array {
+  const bytes = new Uint8Array(4);
+  new DataView(bytes.buffer).setUint32(0, value, true);
+  return bytes;
 }
+
+export const encodeEdit = (seq: number, update: Uint8Array) => frame(0x02, number32(seq), update);
+
+/** What a room says; the server's own are in `src/components/22_live_edit/src/wire.rs`. */
+export function encodeHello(roomId: string, mayEdit: boolean, form: number): Uint8Array {
+  const person = Uint8Array.of(1, 0, 0, 0);
+  return frame(
+    0x20,
+    Uint8Array.of(PROTOCOL),
+    person,
+    Uint8Array.of(mayEdit ? 1 : 0),
+    bytesOfUuid(roomId),
+    Uint8Array.of(form),
+  );
+}
+export const encodeState = (update: Uint8Array) => frame(0x21, update);
+export const encodeConfirmed = (seq: number) => frame(0x23, number32(seq));
+export const encodeRefused = (seq: number, why: string) =>
+  frame(0x2b, number32(seq), new TextEncoder().encode(why));
+export const encodeSaved = (revisionId: string, copy: boolean) =>
+  frame(0x27, bytesOfUuid(revisionId), Uint8Array.of(copy ? 1 : 0));
+export const encodeSaveFailed = (trouble: SaveTrouble) =>
+  frame(0x28, Uint8Array.of({ NoSpace: 1, Gone: 2, Other: 3, Loss: 4 }[trouble]));
+export const encodePong = () => frame(0x2a);
 
 export const encodeCursor = (cursor: Uint8Array) => frame(0x03, cursor);
 export const encodeSave = () => frame(0x04);

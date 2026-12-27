@@ -14,6 +14,8 @@
 
 A WebSocket upgrade with the session cookie. Before the upgrade, as on `/api/v1/realtime`: version gate, session (401), `Origin` equal to `public_url` (403), at most 8 live sockets per account on each of the two routes (429). After it, a refusal is a close code, because a browser cannot read the status of a refused upgrade.
 
+**On the page (AZ-4937)**: for a workbook or a Word document of a vault the web app plays the server's part of this contract itself (`src/web/src/lib/live/room/`): the same frames, limits for Office files, save times and check for losses, but one person, no journal and no socket. `Confirmed` then means that the room on the page has the edit, not that it would survive the page.
+
 ## Limits
 | What | Value |
 |---|---|

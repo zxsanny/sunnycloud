@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import * as core from '$vault-wasm/vault_core';
 import type { Api, ApiError, NodeView } from '$lib/api';
 import type { Sink } from '$lib/transfer/parts';
-import type { SealedUpload, SealedUploadEnd } from '$lib/transfer';
+import type { SaveResult, SaveTarget, SealedUpload, SealedUploadEnd } from '$lib/transfer';
 import { VaultClient, type VaultWorkerLike } from '$lib/vault/client';
 import { VaultEngine } from '$lib/vault/engine';
 import { KnownRecord } from '$lib/vault/known';
@@ -47,6 +47,7 @@ export class VaultServer {
   shares: { share_id: string; role: 'viewer' | 'editor'; owner_name: string }[] = [];
   sharedUnlockFailures = 0;
   /** The share each revision and content read went through; null for the owner's own. */
+  saves: SaveTarget[] = [];
   readsThrough: (string | null)[] = [];
   /** Pages of a folder hold at most this many items. */
   pageSize = 200;
@@ -112,6 +113,7 @@ export class VaultServer {
     getNodeChildren: (id: string, after: string | null = null, limit = 200) =>
       this.children(id, after, limit),
     received: (shareId: string) => ({
+      getNode: (id: string) => this.api.getNode(id),
       getNodeChildren: (id: string, after: string | null = null, limit = 200) =>
         this.shares.some((share) => share.share_id === shareId)
           ? this.children(id, after, limit)
@@ -182,6 +184,19 @@ export class VaultServer {
     node.size = bytes.length;
     this.contents.set(node.current_revision, { meta: clientMeta, bytes });
     return node;
+  }
+
+  /** The next version of a file, as the server stores it. */
+  async save(content: Blob, target: SaveTarget): Promise<SaveResult> {
+    this.saves.push(target);
+    const node = this.nodes.find((one) => one.current_revision === target.baseRevision);
+    if (!node) return { ok: false, error: { code: 'Failed', text: '' } };
+    const bytes = new Uint8Array(await content.arrayBuffer());
+    node.current_revision = this.id('revision');
+    this.contents.set(node.current_revision, { meta: target.clientMeta ?? {}, bytes });
+    if (this.loseAnswer) return { ok: false, error: { code: 'Network', text: '' } };
+    const { node_id: nodeId, current_revision: revisionId } = node;
+    return { ok: true, value: { nodeId, revisionId, conflictCopy: false } };
   }
 
   contentOf(node: NodeView): Content {
@@ -260,6 +275,7 @@ export function browser(
       await server.upload(file);
       return { ok: true, id: 'up-1', ended: Promise.resolve<SealedUploadEnd>('done') };
     },
+    save: (content, target) => server.save(content, target),
     cancelUpload: () => {},
     uploaded: () => 0,
     pause: () => Promise.resolve(),

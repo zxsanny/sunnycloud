@@ -21,6 +21,8 @@
   import NewRecoveryKey from './NewRecoveryKey.svelte';
   import MoveEntry from './MoveEntry.svelte';
   import NameDialog from './NameDialog.svelte';
+  import { opensHere } from './opensHere';
+  import VaultEditor from './VaultEditor.svelte';
   import VaultFileList from './VaultFileList.svelte';
 
   type Dialog =
@@ -28,7 +30,7 @@
     | { kind: 'passphrase' }
     | { kind: 'recovery' }
     | { kind: 'share'; node: NodeView }
-    | { kind: 'rename' | 'move'; node: NodeView }
+    | { kind: 'rename' | 'move' | 'edit'; node: NodeView }
     /** Files whose names the folder has already: the person decides. */
     | { kind: 'taken'; files: File[]; taken: string[] };
 
@@ -100,9 +102,11 @@
     void vault.openNames([...folderStore.items, ...trail.slice(1)]);
   });
 
-  /** A double click, Enter or a tap, as on the files page. The vault has no viewer: a file is saved to the computer. */
+  /** A double click, Enter or a tap, as on the files page. Only workbooks and Word documents open here: any
+   * other file is saved to the computer. */
   function open(node: NodeView) {
     if (node.kind === 'folder') navigate(`${base}/${node.node_id}`);
+    else if (opensHere(vault.labelOf(node))) dialog = { kind: 'edit', node };
     else void vault.download(node);
   }
 
@@ -226,7 +230,7 @@
     <SelectionBar
       {selection}
       loaded={entries.map(({ node }) => node)}
-      opening="open a folder or download a file"
+      opening="open a folder, an Excel or a Word file, or download any other file"
       movable={(nodes) => nodes.every((node) => vault.labelOf(node) !== null)}
       mover={moveSelected}
     />
@@ -290,6 +294,8 @@
     save={(name) => rename(node, name)}
     onclose={() => (dialog = null)}
   />
+{:else if dialog?.kind === 'edit'}
+  <VaultEditor node={dialog.node} {editable} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'move'}
   <MoveEntry nodes={[dialog.node]} {trail} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'passphrase'}

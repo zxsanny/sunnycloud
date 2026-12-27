@@ -1,6 +1,7 @@
 <script lang="ts">
   import Download from '@lucide/svelte/icons/download';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import FileText from '@lucide/svelte/icons/file-text';
   import FolderInput from '@lucide/svelte/icons/folder-input';
   import Link from '@lucide/svelte/icons/link';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -12,20 +13,23 @@
   import { Button } from '$lib/ui';
   import { vault } from '$lib/vault';
   import { refusalText } from '../files/refusals.svelte';
+  import { opensHere } from './opensHere';
 
   // As the files page's row menu, without links: a vault file cannot be shared. `label` is null when the name cannot be
   // read: such an entry can only be deleted.
-  // `editable` is false for a vault shared with the person to view: then a file can only be downloaded.
+  // `editable` is false for a vault shared with the person to view: then nothing can be changed.
   let {
     node,
     label,
     editable = true,
+    onopen,
     onrename,
     onmove,
   }: {
     node: NodeView;
     label: string | null;
     editable?: boolean;
+    onopen: () => void;
     onrename: () => void;
     onmove: () => void;
   } = $props();
@@ -147,6 +151,11 @@
         </div>
       {:else}
         {#if label !== null}
+          {#if node.kind === 'file' && opensHere(label)}
+            <button type="button" class={ITEM} role="menuitem" onclick={() => choose(onopen)}>
+              <FileText class="size-4" aria-hidden="true" />Open
+            </button>
+          {/if}
           {#if node.kind === 'file'}
             <button
               type="button"

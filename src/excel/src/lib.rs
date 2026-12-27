@@ -3,9 +3,14 @@
 
 mod area;
 mod book;
+pub mod check;
 mod copy;
 mod edit;
 pub mod parts;
+#[cfg(feature = "wasm")]
+pub mod room;
+#[cfg(feature = "wasm")]
+mod state;
 mod stays;
 #[cfg(feature = "wasm")]
 pub mod web;

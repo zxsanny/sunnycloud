@@ -35,7 +35,9 @@ const MAX_RESTARTS = 2;
 const PROGRESS_EVERY_MS = 100;
 
 type UploadMessage = Extract<ToWorker, { type: 'upload' | 'resume' }>;
-type SessionEnd = { kind: 'done'; nodeId: string | null; revisionId: string } | { kind: 'restart' };
+type SessionEnd =
+  | { kind: 'done'; nodeId: string | null; revisionId: string; conflictCopy: boolean }
+  | { kind: 'restart' };
 /** An open session: the hash of every block, the blocks it still lacks, and whether the hashes came from a record. */
 interface OpenSession {
   hashes: Uint8Array;
@@ -192,6 +194,7 @@ export class UploadEngine {
             clientKey,
             nodeId: end.nodeId,
             revisionId: end.revisionId,
+            conflictCopy: end.conflictCopy,
           });
           return;
         }
@@ -314,7 +317,8 @@ export class UploadEngine {
       throw new Stopped(apiFailure(started.error));
     }
     if (started.value.outcome === 'nothing_to_send' || !started.value.upload_id) {
-      return { kind: 'done', nodeId: null, revisionId: started.value.revision_id ?? '' };
+      const revisionId = started.value.revision_id ?? '';
+      return { kind: 'done', nodeId: null, revisionId, conflictCopy: false };
     }
     progress.sessionId = started.value.upload_id;
     this.deps.post({
@@ -408,7 +412,7 @@ export class UploadEngine {
 
     let bytesDone = size - need.reduce((sum, i) => sum + (blockEnd(i) - i * blockSize), 0);
     let inFlight = 0;
-    let committed: { nodeId: string; revisionId: string } | null = null;
+    let committed: { nodeId: string; revisionId: string; conflictCopy: boolean } | null = null;
     let lastPost = this.postProgress(m.job, 'sending', bytesDone, 0, 0);
 
     try {
@@ -465,7 +469,8 @@ export class UploadEngine {
                 signal,
               );
               if (result.ok) {
-                committed = { nodeId: result.value.node_id, revisionId: result.value.revision_id };
+                const { node_id: nodeId, revision_id: revisionId, outcome } = result.value;
+                committed = { nodeId, revisionId, conflictCopy: outcome === 'conflict_copy' };
                 planner.on_commit({ kind: 'Ok' });
               } else if (signal.aborted) {
                 throw new Cancelled();

@@ -4,6 +4,7 @@
   import type { LiveSheet, Problem } from '$lib/live/sheet';
   import { Banner, Button } from '$lib/ui';
   import LiveDialog from './LiveDialog.svelte';
+  import type { SealedFile } from './sealedFile';
   import type { SheetDesk } from './sheet';
 
   interface Props {
@@ -13,6 +14,8 @@
     onclose: () => void;
     /** Brings the page behind the editor up to date. */
     onsaved?: () => void;
+    /** Set for a file of a vault. */
+    sealed?: SealedFile;
   }
 
   let { node, ...rest }: Props = $props();

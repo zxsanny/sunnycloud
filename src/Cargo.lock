@@ -5097,7 +5097,6 @@ dependencies = [
  "landlock",
  "libc",
  "office-shared",
- "quick-xml",
  "sc_config",
  "sc_observability",
  "serde_json",

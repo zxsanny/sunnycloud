@@ -135,6 +135,7 @@
               {node}
               {label}
               {editable}
+              onopen={() => onopen(node)}
               onrename={() => onrename(node)}
               onmove={() => onmove(node)}
             />

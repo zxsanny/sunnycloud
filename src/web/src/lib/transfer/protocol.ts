@@ -244,6 +244,8 @@ export type FromWorker =
       /** Null when the server already held this exact content (`nothing_to_send`). */
       nodeId: string | null;
       revisionId: string;
+      /** The file had changed since `baseRevision`: one of the two contents has a conflict-copy name now. */
+      conflictCopy: boolean;
     }
   | { type: 'failed'; job: string; clientKey: string | null; failure: Failure }
   | { type: 'cancelled'; job: string }
