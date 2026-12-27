@@ -6,7 +6,7 @@
   import { folderStore } from '$lib/files';
   import { Banner, Button, Modal, Skeleton } from '$lib/ui';
   import { FolderPeople, peopleText, type Member } from './folderPeople';
-  import { refusalText, rowRefusals } from './refusals.svelte';
+  import { moveItems } from './moveItems';
 
   const PAGE_SIZE = 200;
 
@@ -16,6 +16,7 @@
     onclose,
     onmoved,
     start = folderStore.trail,
+    from = start,
     nameOf = (node) =>
       folderStore.shareId === null && node.parent_id === null ? 'Files' : node.name,
     prepare,
@@ -25,6 +26,8 @@
     onmoved?: (moved: NodeView[]) => void;
     /** The folders above the open one, from the topmost that can be chosen. The vault page gives its own. */
     start?: NodeView[];
+    /** The folders down to the one the items lie in, when the dialog starts in another folder. */
+    from?: NodeView[];
     nameOf?: (node: NodeView) => string;
     /** Runs before a page of folders is shown: the vault page opens their names. */
     prepare?: (nodes: NodeView[]) => Promise<void>;
@@ -32,7 +35,7 @@
 
   // Within a share an item moves only below the shared folder, so the picker never goes above it.
   const { tree, shareId } = folderStore;
-  // The picker starts in the open folder; every step is read from the server by folder id.
+  // The picker starts in the open folder, or where items were dropped; every step is read from the server by folder id.
   // svelte-ignore state_referenced_locally
   let trail = $state<NodeView[]>(
     start.length > 0 ? [...start] : folderStore.folder ? [folderStore.folder] : [],
@@ -50,7 +53,7 @@
 
   const target = $derived(trail[trail.length - 1] ?? null);
   // svelte-ignore state_referenced_locally
-  const source = [...trail];
+  const source = from.length > 0 ? [...from] : [...trail];
   // svelte-ignore state_referenced_locally
   const movingIds = new Set(nodes.map((node) => node.node_id));
   const alreadyThere = $derived(
@@ -124,18 +127,7 @@
   async function move() {
     if (target === null || moving) return;
     moving = true;
-    const moved: NodeView[] = [];
-    // One call per item; a refusal stays next to its row, the rows that moved leave the listing.
-    for (const node of nodes) {
-      if (node.parent_id === target.node_id) continue;
-      const result = await folderStore.moveNode(node, target.node_id);
-      if (result.ok) {
-        rowRefusals.clear(node.node_id);
-        moved.push(node);
-      } else {
-        rowRefusals.set(node.node_id, refusalText('move', result.error));
-      }
-    }
+    const moved = await moveItems(nodes, target.node_id);
     moving = false;
     onmoved?.(moved);
     onclose();

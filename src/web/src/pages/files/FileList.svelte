@@ -23,6 +23,8 @@
     onopen,
     onmenu,
     selection,
+    over = null,
+    movable = false,
   }: {
     items: NodeView[];
     more: boolean;
@@ -31,6 +33,10 @@
     /** Asks for the menu of the selection (AZ-4762). */
     onmenu: (place: MenuPlace) => void;
     selection: Selection;
+    /** The folder a drag is over. */
+    over?: string | null;
+    /** Rows can be dragged to a folder. */
+    movable?: boolean;
   } = $props();
 
   const viewport = new ListViewport();
@@ -121,12 +127,16 @@
         {@const refusal = rowRefusals.byId[node.node_id]}
         <tr
           id="entry-{node.node_id}"
-          class="h-[52px] scroll-mt-10 border-b border-line select-none {picked
-            ? 'bg-action-subtle'
-            : 'hover:bg-hover'} {selection.cursor === node.node_id ? FOCUSED : ''}"
+          class="h-[52px] scroll-mt-10 border-b border-line select-none {over === node.node_id
+            ? 'bg-action-subtle outline-2 -outline-offset-2 outline-dashed outline-action'
+            : picked
+              ? 'bg-action-subtle'
+              : 'hover:bg-hover'} {selection.cursor === node.node_id ? FOCUSED : ''}"
           aria-label={node.name}
           aria-selected={picked}
           data-entry
+          data-drop-folder={node.kind === 'folder' ? node.node_id : undefined}
+          draggable={movable}
           data-index={win.start + at}
         >
           <td class="px-2">

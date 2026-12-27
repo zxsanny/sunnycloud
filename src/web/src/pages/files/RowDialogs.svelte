@@ -21,11 +21,11 @@
 </script>
 
 {#if rowDialog.current}
-  {@const { kind, nodes } = rowDialog.current}
+  {@const { kind, nodes, start } = rowDialog.current}
   {#if kind === 'share'}
     <ShareDialog {nodes} onclose={close} />
   {:else if kind === 'move'}
-    <MoveDialog {nodes} onclose={close} />
+    <MoveDialog {nodes} {start} from={folderStore.trail} onclose={close} />
   {:else if kind === 'versions' && nodes[0]}
     <VersionsDialog node={nodes[0]} shareId={folderStore.shareId} onclose={close} />
   {:else if nodes[0]}
