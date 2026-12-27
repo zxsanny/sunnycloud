@@ -260,6 +260,12 @@ first (0.15 s, no row lost, its way back works); it queued 1277 posters and 1277
 took minutes to start. The site answered 502 for about 20 seconds. All services healthy, no restarts, row counts unchanged, the public page
 equals the image's. Backup: `db-before-e9100d7e-20261227T125714Z.dump`.
 
+Redeployed 2026-12-27, 15:24 UTC, with `2996ddbd` (loop 47), at the owner's word ("release it to prod", typed in the loop 47 session): Word
+files with pictures open in a vault. Only the api image was built (278 W, 62 C on processor 1 at most); worker and decoder are the images of
+`e9100d7e` with a new tag. No migration. GitHub CI: all green except `supply-chain`, red for RUSTSEC-2026-0724 (`zbus`, Linux desktop app only;
+no server image contains it). The site answered 502 for about 23 seconds. All services healthy, no restarts, row counts unchanged, the public
+page equals the image's, no `Bun.` call left in the served Word code. Backup: `db-before-2996ddbd-20261227T152300Z.dump`.
+
 ## Build on rig under a CPU limit (owner's yes, 2026-12-26)
 
 Building on zxstation is a precaution, not a need. The api image took 9 minutes on rig, at most 246 W for the whole server and 93 C on the
@@ -277,7 +283,7 @@ warmer processor. `scripts/dev/rig-run.sh` does not cover it: Docker builds outs
    (`taskset -acp`): each `RUN` step starts without the pin. On 2026-12-27 two builds without this took processor 0 to 102 C.
 6. Start only when the server is calm for a minute (below 230 W, graphics card below 60 W), and drop the limit to 5 % while another job
    uses the graphics card: a third build was stopped at 385 W beside other projects' tests. The fourth took 20 minutes, 323 W at most.
-7. Do not build in `/azaion/sunnycloud/scratch`: it is the worker's scratch folder, and a new worker logs `leftover scratch entries not
+7. Build in `/azaion/caches/sunnycloud-release-<sha>`, not in `/azaion/sunnycloud/scratch`: it is the worker's scratch folder, and a new worker logs `leftover scratch entries not
    removed` for a build left there (2026-12-27).
 8. Before the update, start the new api image three times (`docker run --rm --network none <image> version`): each under 2.5 seconds, or
    wait. A busy disk turns seconds of 502 into minutes.
