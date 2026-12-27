@@ -103,20 +103,49 @@ unused_must_use = "deny"
 [workspace.lints.clippy]
 let_underscore_must_use = "deny"
 
-# Tests run unoptimised. The crypto and hashing of the dependencies (argon2, sha2, blake3, AEAD) is most of the CPU
-# time of the heavy suites (transfer: 175 s -> 90 s on 4 cores), and dependency coverage is not measured, so those
-# build optimised. Workspace crates stay at opt-level 0 so line coverage keeps its meaning. Line tables are enough for
-# panic backtraces and cut the compile and link time of the 400+ test binaries.
+# Tests run unoptimised, and so do nearly all libraries: optimising every library took more than half of the CPU time of a
+# full build. Workspace crates stay at opt-level 0 so line coverage keeps its meaning. Line tables are enough for panic
+# backtraces and cut the compile and link time of the 400+ test binaries; the libraries have none.
 [profile.dev]
 debug = "line-tables-only"
 
-[profile.dev.package."*"]
-opt-level = 3
-
+[profile.dev.package]
+"*" = { opt-level = 0, debug = false }
 # The ciphers are generic code, so they are compiled with this crate and not as a dependency: its tests with files of up
 # to 100 MiB take 7 s instead of 41 s.
-[profile.dev.package.vault-core]
-opt-level = 1
+vault-core.opt-level = 1
+# Hashing and encryption: most of the CPU time of the heavy suites (transfer: 175 s -> 90 s on 4 cores).
+aes.opt-level = 3
+argon2.opt-level = 3
+blake2.opt-level = 3
+blake3.opt-level = 3
+chacha20.opt-level = 3
+chacha20poly1305.opt-level = 3
+curve25519-dalek.opt-level = 3
+poly1305.opt-level = 3
+sha1.opt-level = 3
+sha2.opt-level = 3
+# The small crates the ones above call for every block.
+aead.opt-level = 3
+aead-stream.opt-level = 3
+block-buffer.opt-level = 3
+cipher.opt-level = 3
+cmov.opt-level = 3
+cpufeatures.opt-level = 3
+crypto-common.opt-level = 3
+ctutils.opt-level = 3
+digest.opt-level = 3
+hybrid-array.opt-level = 3
+inout.opt-level = 3
+subtle.opt-level = 3
+universal-hash.opt-level = 3
+zeroize.opt-level = 3
+# The strength check of vault passphrases: one test checks 10,000 of them (28 s, 179 s without these).
+aho-corasick.opt-level = 3
+fancy-regex.opt-level = 3
+memchr.opt-level = 3
+regex-automata.opt-level = 3
+zxcvbn.opt-level = 3
 
 # The Excel engine in the browser (src/web/scripts/build-wasm.sh): people download it.
 [profile.excel-page]

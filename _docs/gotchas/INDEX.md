@@ -71,3 +71,4 @@
 - [The API snapshot of the web app comes from `openapi_diff print`, not from `sunnycloud openapi`](api-snapshot-comes-from-openapi-diff.md) — when an API change needs a new `openapi.json`, or vault types are suddenly missing
 - [Cargo takes an old `src/target` for current: a build has the code of some days ago ("package lacks export function …")](cargo-takes-an-old-target-for-current.md) — when a build right after a merge or a copied checkout lacks something that is in the source
 - [src/word also runs in the browser: a Bun-only call passes the unit tests and refuses the vault file in the page](word-engine-code-also-runs-in-the-browser.md) — when changing src/word/src, or a vault Word file says it cannot be edited here
+- [The disk `/azaion` on rig drops from 490 to 50 MB/s after about 28 GB of writes and needs a long rest](rig-ssd-is-slow-after-28-gb.md) — when a build, image build or test run on rig is slow while the CPUs are idle
