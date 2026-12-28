@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 11
   name: ci-parity-gate
-  detail: ""
+  detail: "changes uncommitted; lint, feature legs, audit green; full suite with coverage not green yet, only time limits"
 retry_count: 0
 tracker: jira
 loop: 53
-waiting_on:
+waiting_on: a calm rig for the full test run of loop 53 (414 W at the UPS, 2026-12-28T22:30Z)
 branch: dev
 plan_artifact: _docs/loops/loop53/plan53.md
 plan_confirmed: true
