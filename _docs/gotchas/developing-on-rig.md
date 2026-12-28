@@ -41,3 +41,7 @@ source: 2026-12-24, the owner moves development from zxstation to rig
   them one by one: repeat them against a database in memory: `docker run -d --name sunnycloud-pg18-gate -e POSTGRES_PASSWORD=dev
   --shm-size 1g --tmpfs /var/lib/postgresql:rw,size=24g -p 127.0.0.1:57441:5432 postgres:18-trixie -c max_connections=500
   -c fsync=off -c full_page_writes=off -c max_slot_wal_keep_size=1GB`, `DATABASE_URL` on port 57441, remove it afterwards.
+- **A slow test in an unoptimised build** may be generic code: it is compiled in the crate that uses it, so `opt-level` on the library
+  (ciphers, sqlx) changes nothing. Set it for our crate (`src/Cargo.toml`, `[profile.dev.package]`) and measure.
+- **The SSD of `/azaion` falls to about 47 MB/s** after some 40 GB written in one go; tests then fail on the database after 5 s. Wait, or use the
+  database in memory above. `rig-run.sh` also refuses or slows a run while another job heats the processors: repeat later, never go around it.

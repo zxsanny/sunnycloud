@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cluster::{
-    NAME_PREFIX, PASSWORD, admin_conn, admin_options, ensure_cluster, exec, exec_locked,
+    NAME_PREFIX, PASSWORD, admin_conn, admin_options, ensure_cluster, exec, exec_beside_clones,
     prepare_schema, sessions_after_close, sessions_on, template_name, unix_seconds,
 };
 use sc_clock::{ManualClock, Timestamp};
@@ -69,7 +69,7 @@ impl TestDb {
     /// A clone of the migrated template.
     pub async fn clone_template() -> TestDb {
         let db = TestDb::named().await;
-        exec_locked(format!(
+        exec_beside_clones(format!(
             "CREATE DATABASE {} TEMPLATE {}",
             db.name,
             template_name()
@@ -81,7 +81,7 @@ impl TestDb {
     /// A database with the roles' schema setup and no tables, for tests that apply migrations themselves.
     pub async fn clone_empty() -> TestDb {
         let db = TestDb::named().await;
-        exec_locked(format!("CREATE DATABASE {}", db.name)).await;
+        exec_beside_clones(format!("CREATE DATABASE {}", db.name)).await;
         prepare_schema(&db.name).await;
         db
     }

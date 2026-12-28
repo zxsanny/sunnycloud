@@ -26,6 +26,9 @@ use crate::harness::data_servers::{ScriptedDataServerAuth, data_server_services}
 use crate::harness::router_server::{RouterServer, route_context_with};
 use crate::harness::{EVENT_BOUND, SESSION_COOKIE, Script, new_metrics, stub_services};
 
+/// Only stops a hung connection; no assertion measures it. A page of 60,000 items takes 7 s to encode unoptimised.
+const HANG_GUARD: Duration = Duration::from_secs(60);
+
 pub const ORIGIN: &str = "https://sunnycloud.test";
 
 /// What the test pushes into a held read.
@@ -334,7 +337,7 @@ impl Client {
 
     /// The next message, or `None` when the connection ended (a failed read counts as ended).
     pub async fn next(&mut self) -> Option<Message> {
-        let waited = tokio::time::timeout(EVENT_BOUND, self.socket.next())
+        let waited = tokio::time::timeout(HANG_GUARD, self.socket.next())
             .await
             .expect("a message or the end arrives in time");
         waited.and_then(Result::ok)

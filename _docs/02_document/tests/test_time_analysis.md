@@ -49,6 +49,43 @@ the suite as it was before them.
   cargo-deny bans (`scripts/ci/layering.py`, in the `supply-chain` job); Round 5 lists what a ban cannot express.
 * Some component test documents still name removed tests or files; the waivers are the record.
 
+## Measured again on 2026-12-28
+
+The run had grown to 5,004 tests and 400 to 800 s. Two full runs on rig under the same conditions: 18 tests at once, no core limit of our own,
+through `scripts/dev/rig-run.sh`, the test database on disk (port 57432), before and after the fixes below.
+
+| | Before | After |
+|---|---:|---:|
+| Wall | 485.4 s | 347.2 s |
+| Summed test time | 7,497 s | 5,053 s |
+| Processor time of the tests (user + system) | 2,642 s | 1,386 s |
+| Result | 3 failed (2 on a disk stall, 1 on a 50 ms limit) | all 5,004 passed |
+| Cores the power guard allowed, median (least to most) | 14 (1 to 16) | 5 (1 to 16) |
+
+The second run had far fewer cores, because another job kept a processor hot, so the gain on a quiet host is larger than the table shows.
+It was not measured. The runs of early December (172.5 s for 3,743 tests) had no power guard.
+
+**What the tests waited for, and what was done**
+
+| Cause | Size | Done |
+|---|---|---|
+| The block store's tests ran unoptimised cipher code: generic code is compiled in the crate that uses it, so `opt-level = 3` on the cipher crates did not reach it | scrub test 262 s of processor time, now 4; resume tests 45 s, now 3 | `sunnycloud-blobstore.opt-level = 2`; `vault-core` from 1 to 2 (its 28 slowest tests 12.7 s, now 3.6 s). Building the store after an edit: 4.1 s instead of 3.3 s |
+| Every test process repeated the setup of the database server under one lock | 1,058 connection-seconds of waiting | The setup is skipped when it is found done; databases are cloned side by side (`src/shared/testdb/src/cluster.rs`) |
+| A login hashed its password 4,096 times, unoptimised: 30 ms, about six logins per database test | the smallest database test 0.31 s, now 0.13 s | `scram_iterations = 1` on the test server |
+| The disk: the many database copies wrote 43 GB, and the SSD falls to about 47 MB/s when it is busy for long | seconds 340 to 430 of the first run | Less waiting before it; the second run had no such stall. A database in memory avoids it (`_docs/gotchas/developing-on-rig.md`) |
+| The listing test published 10,000 files with a plan made on empty tables | 61 s alone, now 42 s | `ANALYZE` after every batch |
+| The hashing tests of `sync-core` made their 400 MiB byte by byte, unoptimised | 18 s, now 1.5 s | Whole periods are copied, the bytes are the same. Done after the second run, so not in its numbers |
+| Three tests failed on a busy host only | the 50 ms limit of the vault's memory check; the 200 ms rhythm of the decoder's alive events; a 10 s hang guard in the realtime tests | The first two run alone; the guard is 60 s (no assertion measures it) |
+
+**What stays, and why**
+
+* 28 tests run alone, one after another: about 49 s at the start (27 and 47 s in the second run). Each measures a time limit or fills a volume.
+* The power guard of rig (400 W for the whole server) and the heat of its processors decide the number of cores, until the server moves.
+* Tests that are long because of their rounds or data size: 79 tests over 10 s make 2,722 s of the 5,053 s. The longest,
+  `publish_concurrency`, runs from second 47 to 325, so it alone sets the length of the run. The proposal for them waits for the owner:
+  `_docs/02_task_plans/rust-full-test-run-time/long_tests.md`.
+* Deleting old file versions is slow in the product itself, a missing index: queue item `revision-delete-missing-index`.
+
 ## What was measured and changed
 
 ### Where the time went (baseline: 671.8 s wall, 7,870 s summed test time, load average 20, other users on the host)

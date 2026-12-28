@@ -114,8 +114,10 @@ pub async fn ds02(tree: &Tree) -> (Uuid, Uuid) {
                 failed @ EntryResult::Failed(_) => panic!("DS-02 entry failed: {failed:?}"),
             }
         }
+        // Without statistics on the first rows, the publish keeps the plan made on empty tables, which reads every
+        // revision of the account for each file. On a live server autovacuum collects them.
+        tree.exec("ANALYZE nodes").await;
+        tree.exec("ANALYZE revisions").await;
     }
-    tree.exec("ANALYZE nodes").await;
-    tree.exec("ANALYZE revisions").await;
     (folder, file.expect("DS-02 has files"))
 }

@@ -19,7 +19,16 @@ pub const BLOCK: u64 = BLOCK_SIZE as u64;
 
 /// Byte `i` of a file is `i mod 251`, the content of the shared vector file.
 pub fn pattern(len: u64) -> Vec<u8> {
-    (0..len).map(|i| (i % 251) as u8).collect()
+    pattern_from(0, len)
+}
+
+/// Bytes `start..end` of that content. Whole periods are copied: byte by byte, 400 MiB take 3 s of an unoptimised test.
+fn pattern_from(start: u64, end: u64) -> Vec<u8> {
+    let len = usize::try_from(end - start).unwrap_or(0);
+    let period: Vec<u8> = (start..start + 251).map(|i| (i % 251) as u8).collect();
+    let mut data = period.repeat(len.div_ceil(period.len()));
+    data.truncate(len);
+    data
 }
 
 /// A block handed to the core; counts the blocks alive so a test sees how many the core holds at once.
@@ -133,7 +142,7 @@ impl FileSource for GeneratedSource {
         }
         let end = (offset + u64::from(len)).min(self.len);
         let data: Vec<u8> = match self.content {
-            Content::Pattern => (offset..end).map(|i| (i % 251) as u8).collect(),
+            Content::Pattern => pattern_from(offset, end),
             Content::BlockFill => {
                 vec![((offset / BLOCK) % 251) as u8; usize::try_from(end - offset).unwrap_or(0)]
             }

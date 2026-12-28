@@ -19,8 +19,10 @@ Always:
 1. `scripts/ci/rust-lint.sh` (job `rust-lint`: fmt, clippy legs, sqlx offline data, the SQL checks).
 2. `scripts/ci/check-coverage.sh` (jobs `rust-test` and `coverage`: the whole workspace under llvm-cov nextest and the
    75 % / 90 % gate).
-3. The feature legs of `rust-test`: `cargo test --locked -p sunnycloud-server --features vault` and
-   `--features test-clock` on their test targets, and `cargo test --locked -p sunnycloud-http-api --features test-clock --lib test_hold`.
+3. The feature legs of `rust-test`, from `src/`: `cargo nextest run --locked --no-fail-fast -p sunnycloud-server` with `--features vault`
+   and with `--features test-clock`, and `cargo nextest run --locked -p sunnycloud-http-api --features test-clock --lib test_hold`.
+   Not `cargo test`: it runs all tests of a component in one process since commit `0104e220` (2026-12-28), and tests that set
+   the process-wide log subscriber then fail each other.
 4. The quick checks of `supply-chain`: `scripts/ci/check-pinning.sh`, `check-licence.sh`, `check-no-sql-now.sh`,
    `check-db-gates.sh`, `check-audit-sql.sh` (seconds each; a SQL `now()` in a test of commit `f9645d3` reached `dev` unnoticed
    because they were not run locally).

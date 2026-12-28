@@ -96,14 +96,14 @@ pub(crate) fn template_name() -> String {
     format!("{TEMPLATE_PREFIX}{}", migrations_hash())
 }
 
-/// Runs `sql` on a connection holding the setup lock, so concurrent suites never clone or create from the same
-/// source database at once.
-pub(crate) async fn exec_locked(sql: String) {
+/// Runs a `CREATE DATABASE` while no setup is under way. The lock is shared: PostgreSQL copies one source into several
+/// new databases at once, only a session on the source stops it, and those exist only during the setup.
+pub(crate) async fn exec_beside_clones(sql: String) {
     ensure_cluster().await;
     let mut conn = admin_conn("postgres").await;
-    advisory(&mut conn, "pg_advisory_lock").await;
+    advisory(&mut conn, "pg_advisory_lock_shared").await;
     exec(&mut conn, sql).await;
-    advisory(&mut conn, "pg_advisory_unlock").await;
+    advisory(&mut conn, "pg_advisory_unlock_shared").await;
 }
 
 pub(crate) async fn ensure_cluster() {
@@ -112,8 +112,13 @@ pub(crate) async fn ensure_cluster() {
 
 async fn setup_cluster() {
     let mut conn = admin_conn("postgres").await;
-    advisory(&mut conn, "pg_advisory_lock").await;
     sc_db::test_server::refuse_unless_test_server(&mut conn).await;
+    if is_set_up(&mut conn).await {
+        return;
+    }
+    advisory(&mut conn, "pg_advisory_lock").await;
+    relax_server(&mut conn).await;
+    shorten_admin_login(&mut conn).await;
     let app = "LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION";
     for role in [MIGRATOR, API] {
         exec(
@@ -126,34 +131,56 @@ async fn setup_cluster() {
         )
         .await;
     }
-    relax_durability(&mut conn).await;
     drop_stale_databases(&mut conn).await;
     ensure_template(&mut conn).await;
     advisory(&mut conn, "pg_advisory_unlock").await;
 }
 
-/// `DATABASE_URL` is a throwaway test server (checked by `refuse_unless_test_server` first), so its
-/// durability settings are switched off once: every test ends with `DROP DATABASE`, which forces a checkpoint, and
+/// Whether an earlier test process did all of [`setup_cluster`]. Every test is a process of its own, so without this
+/// check each one would repeat the setup, one after the other under the lock. The template is made last, so the role
+/// passwords are set when it exists.
+async fn is_set_up(conn: &mut PgConnection) -> bool {
+    let roles: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_roles WHERE rolname IN ($1, $2) AND rolcanlogin AND NOT rolsuper \
+         AND NOT rolbypassrls AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication",
+    )
+    .bind(MIGRATOR)
+    .bind(API)
+    .fetch_one(&mut *conn)
+    .await
+    .expect("role lookup");
+    if roles != 2 || !template_exists(conn).await || !stale_databases(conn).await.is_empty() {
+        return false;
+    }
+    for (name, value) in SETTINGS {
+        if current_setting(conn, name).await != value {
+            return false;
+        }
+    }
+    true
+}
+
+// `synchronous_commit` stays on: with it off, hint bits wait for the commit record to be flushed, so the `VACUUM`
+// right after a bulk insert cannot mark pages all-visible and the plan tests (index-only scans) see other plans.
+// `max_slot_wal_keep_size` is not about durability: the replication functions refuse to make a slot while it is
+// unbounded (AZ-4518 AC-7), as every deployed database bounds it, so the test server bounds it too.
+// `scram_iterations`: a login hashes the password that many times in the test process, 30 ms unoptimised at the default
+// 4,096, and a database test logs in about six times. It counts for passwords set from then on.
+const SETTINGS: [(&str, &str); 4] = [
+    ("scram_iterations", "1"),
+    ("fsync", "off"),
+    ("full_page_writes", "off"),
+    ("max_slot_wal_keep_size", "1GB"),
+];
+
+/// `DATABASE_URL` is a throwaway test server (checked by `refuse_unless_test_server` first), so [`SETTINGS`] are changed
+/// once. The durability settings: every test ends with `DROP DATABASE`, which forces a checkpoint, and
 /// with `fsync` on each of those waits for the disk to flush the files of every clone made since the last one
 /// (about a second each on a loaded host, 1,700 times per run). A crashed server loses its test databases only.
-async fn relax_durability(conn: &mut PgConnection) {
-    // `synchronous_commit` stays on: with it off, hint bits wait for the commit record to be flushed, so the `VACUUM`
-    // right after a bulk insert cannot mark pages all-visible and the plan tests (index-only scans) see other plans.
-    // `max_slot_wal_keep_size` is not about durability: the replication functions refuse to make a slot while it is
-    // unbounded (AZ-4518 AC-7), as every deployed database bounds it, so the test server bounds it too.
-    const SETTINGS: [(&str, &str); 3] = [
-        ("fsync", "off"),
-        ("full_page_writes", "off"),
-        ("max_slot_wal_keep_size", "1GB"),
-    ];
+async fn relax_server(conn: &mut PgConnection) {
     let mut changed = false;
     for (name, value) in SETTINGS {
-        let current: String = sqlx::query_scalar("SELECT current_setting($1)")
-            .bind(name)
-            .fetch_one(&mut *conn)
-            .await
-            .unwrap_or_else(|error| panic!("read {name}: {error}"));
-        if current != value {
+        if current_setting(conn, name).await != value {
             exec(conn, format!("ALTER SYSTEM SET {name} = '{value}'")).await;
             changed = true;
         }
@@ -172,6 +199,30 @@ async fn relax_durability(conn: &mut PgConnection) {
     }
 }
 
+/// Stores the superuser's own password again, so its logins hash only once too. A password with other characters is
+/// written percent-encoded in the URL; it stays as it is and its logins only take longer.
+async fn shorten_admin_login(conn: &mut PgConnection) {
+    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL was read to connect");
+    let password = url
+        .split_once("://")
+        .and_then(|(_, rest)| rest.split_once('@'))
+        .and_then(|(user, _)| user.split_once(':'))
+        .map(|(_, password)| password)
+        .filter(|password| !password.is_empty())
+        .filter(|password| {
+            password
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        });
+    if let Some(password) = password {
+        exec(
+            conn,
+            format!("ALTER ROLE CURRENT_USER PASSWORD '{password}'"),
+        )
+        .await;
+    }
+}
+
 async fn current_setting(conn: &mut PgConnection, name: &str) -> String {
     sqlx::query_scalar("SELECT current_setting($1)")
         .bind(name)
@@ -183,8 +234,14 @@ async fn current_setting(conn: &mut PgConnection, name: &str) -> String {
 /// Test databases are named `sc_testdb_t_<unix seconds>_<uuid>`; one left by a panicked test is dropped by the
 /// next run an hour later. Templates of earlier migration sets are dropped at once.
 async fn drop_stale_databases(conn: &mut PgConnection) {
+    for name in stale_databases(conn).await {
+        exec(conn, format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)")).await;
+    }
+}
+
+async fn stale_databases(conn: &mut PgConnection) -> Vec<String> {
     let current = template_name();
-    let names: Vec<String> = sqlx::query_scalar(
+    let mut names: Vec<String> = sqlx::query_scalar(
         r"SELECT datname::text FROM pg_database
           WHERE datname LIKE 'sc\_testdb\_t\_%' OR datname LIKE 'sc\_testdb\_tpl\_%'",
     )
@@ -192,19 +249,25 @@ async fn drop_stale_databases(conn: &mut PgConnection) {
     .await
     .expect("list test databases");
     let now = unix_seconds();
-    for name in names {
-        let stale = if name.starts_with(TEMPLATE_PREFIX) {
-            name != current
+    names.retain(|name| {
+        if name.starts_with(TEMPLATE_PREFIX) {
+            *name != current
         } else {
             name.split('_')
                 .nth(3)
                 .and_then(|seconds| seconds.parse::<u64>().ok())
                 .is_some_and(|created| now.saturating_sub(created) > STALE_AFTER_SECS)
-        };
-        if stale {
-            exec(conn, format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)")).await;
         }
-    }
+    });
+    names
+}
+
+async fn template_exists(conn: &mut PgConnection) -> bool {
+    sqlx::query_scalar("SELECT EXISTS (SELECT FROM pg_database WHERE datname = $1)")
+        .bind(template_name())
+        .fetch_one(conn)
+        .await
+        .expect("template lookup")
 }
 
 /// The schema setup of `deploy/postgres/initdb.d/10-roles.sh`: `public` owned by the migrator, `CREATE` revoked
@@ -224,16 +287,10 @@ pub(crate) async fn prepare_schema(database: &str) {
 /// Builds the template once per migration set: the schema setup, then every embedded migration through the real
 /// `Migrator` as the migrator role. A database can be a template source only with no sessions on it.
 async fn ensure_template(conn: &mut PgConnection) {
-    let template = template_name();
-    let exists: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT FROM pg_database WHERE datname = $1)")
-            .bind(&template)
-            .fetch_one(&mut *conn)
-            .await
-            .expect("template lookup");
-    if exists {
+    if template_exists(conn).await {
         return;
     }
+    let template = template_name();
     let build = format!("{template}_build");
     exec(
         conn,

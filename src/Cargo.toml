@@ -113,7 +113,9 @@ debug = "line-tables-only"
 "*" = { opt-level = 0, debug = false }
 # The ciphers are generic code, so they are compiled with this crate and not as a dependency: its tests with files of up
 # to 100 MiB take 7 s instead of 41 s.
-vault-core.opt-level = 1
+vault-core.opt-level = 2
+# The same for the blob store: storing and checking 300 MiB took 260 s of processor time.
+sunnycloud-blobstore.opt-level = 2
 # Hashing and encryption: most of the CPU time of the heavy suites (transfer: 175 s -> 90 s on 4 cores).
 aes.opt-level = 3
 argon2.opt-level = 3
