@@ -1,8 +1,8 @@
 //! Reaper versus commit (AZ-3756 AC-2; IT-03-9 case b): `SessionReaper::run_cycle` and `commit_upload` race on one
-//! session 500 times. The reaper is handed the session's expiry as its `now` while the service clock still sees the
-//! session live, so both really compete for the row. A fixed witness reservation stays on the account: a double
-//! release would show as reserved below it (the ledger clamps at zero, so without it a second release could hide).
-//! The probes share one owner connection, so a round costs the operations under test and one query.
+//! session 500 times (50 every day). The reaper is handed the session's expiry as its `now` while the service clock
+//! still sees the session live, so both really compete for the row. A fixed witness reservation stays on the account: a
+//! double release would show as reserved below it (the ledger clamps at zero, so without it a second release could
+//! hide). The probes share one owner connection, so a round costs the operations under test and one query.
 
 use std::sync::Arc;
 
@@ -14,7 +14,6 @@ use crate::transfer::commit_support::commit_request;
 use crate::transfer::put_support::{Upload, content};
 use crate::transfer::start_support::{Rig, close, request, started};
 
-const ROUNDS: usize = 500;
 const SIZE: usize = 1024;
 const WITNESS: i64 = 1_000_000;
 
@@ -56,7 +55,7 @@ async fn session_reaper_racing_commit_upload_has_exactly_one_winner_each_round()
     let mut used = 0i64;
     let mut wins = (0usize, 0usize);
 
-    for round in 0..ROUNDS {
+    for round in 0..sc_testdb::everyday_or_full(50, 500) {
         let name = format!("race-{round}.bin");
         let size = SIZE as i64;
         let start = started(rig.start(request(rig.root, &name, size, &name)).await);

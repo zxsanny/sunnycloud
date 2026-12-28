@@ -24,7 +24,6 @@ use crate::share_security::logs::LogCapture;
 use crate::share_security::owner_support::link_rows_as_text;
 use crate::share_security::visitor_support::VISITOR;
 
-const LINKS: usize = 10_000;
 const VISITED: usize = 60;
 const GUESSER: IpAddr = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 200));
 const WRONG: &str = "wrong-guess-of-the-visitor";
@@ -125,7 +124,8 @@ async fn ten_thousand_tokens_are_strong_distinct_uniform_and_never_stored_or_log
     let mut factory = LinkFactory::new(&harness, 20, 5, 0x5106_0002).await;
     let shares = Arc::new(harness.shares());
     let logs = LogCapture::install();
-    let links = factory.links(&shares, LINKS, 25).await;
+    let count = sc_testdb::everyday_or_full(2_000, 10_000);
+    let links = factory.links(&shares, count, 25).await;
     visit(&shares, &links).await;
 
     // Act
@@ -151,10 +151,10 @@ async fn ten_thousand_tokens_are_strong_distinct_uniform_and_never_stored_or_log
 
     // Assert
     assert_eq!(SHARE_TOKEN_PREFIX, "sc_shr_");
-    assert_eq!(bodies.len(), LINKS, "every token has the prefix");
+    assert_eq!(bodies.len(), count, "every token has the prefix");
     assert!(decoded.iter().all(|bytes| bytes.len() == 32), "256 bits");
     let distinct: HashSet<&str> = tokens.iter().copied().collect();
-    assert_eq!(distinct.len(), LINKS);
+    assert_eq!(distinct.len(), count);
     assert_eq!(common_prefix_len(&tokens), SHARE_TOKEN_PREFIX.len());
     let first_chars: HashSet<u8> = bodies.iter().map(|body| body.as_bytes()[0]).collect();
     assert_eq!(first_chars.len(), 64, "every first character occurs");
@@ -170,7 +170,7 @@ async fn ten_thousand_tokens_are_strong_distinct_uniform_and_never_stored_or_log
         .collect();
     assert_eq!(hashes, expected_hashes, "the table holds the hashes only");
     assert_eq!(warnings, 2, "both trips were logged and captured");
-    assert!(audit.len() > LINKS, "every create and visit was audited");
+    assert!(audit.len() > count, "every create and visit was audited");
     let body_set: HashSet<&[u8]> = bodies.iter().map(|body| body.as_bytes()).collect();
     let secrets: Vec<String> = passwords()
         .into_iter()

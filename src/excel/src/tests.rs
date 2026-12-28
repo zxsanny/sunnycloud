@@ -386,7 +386,9 @@ impl Dice {
 fn whatever_three_people_do_at_once_all_end_with_the_servers_workbook() {
     let file = file();
     let mut undos = 0;
-    for round in 1..=40 {
+    // The nightly run sets the variable (`scripts/ci/full-size-tests.sh`, owner decision D89).
+    let full = std::env::var_os("SUNNYCLOUD_FULL_TESTS").is_some();
+    for round in 1..=if full { 40 } else { 10 } {
         let mut dice = Dice(round * 104_729);
         let mut room = Room::new(&file, 3);
         for _ in 0..200 {

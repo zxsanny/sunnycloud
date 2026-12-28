@@ -20,12 +20,11 @@ use crate::tree::mutation_support::{NOTIFIED, Tree};
 use crate::tree::publish_support::{TestEffect, actor, effects, existing, new_file};
 
 const WRITERS: usize = 50;
-const REPETITIONS: usize = 100;
 const PAGE: u32 = 7;
 const START: Cursor = Cursor { epoch: 1, seq: 0 };
-/// 50 writers and a reader queue on a pool of five connections: a caller waits for the 45 ahead of it, so on a slow host
-/// the pool's default waits (5 s for a connection, 15 s idle in a transaction, 30 s a statement) end a healthy run.
-/// These only stop a hung connection; no assertion measures them.
+/// 50 writers and a reader queue on a pool of five connections: a caller waits for the 45 ahead of it, so on a slow
+/// host the pool's default waits (5 s for a connection, 15 s idle in a transaction, 30 s a statement) end a healthy
+/// run. These only stop a hung connection; no assertion measures them.
 const HANG_GUARD: Duration = Duration::from_secs(120);
 
 type Pages = Vec<Vec<(Uuid, Seq)>>;
@@ -218,8 +217,9 @@ async fn fifty_concurrent_commits_feed_each_seq_once_in_order_one_hundred_times(
     let round_b: Vec<Seq> = (51..=150).collect();
 
     // Act
-    let mut runs = Vec::with_capacity(REPETITIONS);
-    for _ in 0..REPETITIONS {
+    let repetitions = sc_testdb::everyday_or_full(10, 100);
+    let mut runs = Vec::with_capacity(repetitions);
+    for _ in 0..repetitions {
         runs.push(repetition(&tree).await);
     }
 

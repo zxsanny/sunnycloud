@@ -85,6 +85,7 @@ Harness `H1`: Rust integration binary calling the 07 ports, real PostgreSQL 18 (
 **Dependencies**: 01, 02, 03, 06
 
 ### IT-07-9: Purger drains every hook and finalizes last
+**Size** (owner decision D89, 2026-12-28): 1,000 live files with the same proportions in every run, the numbers below in the nightly run (`scripts/ci/full-size-tests.sh`).
 **Summary**: `DeletionPurger::run_cycle` calls `erase_batch` per hook in registration order until `remaining = 0`, then `finalize_deletion`.
 **Traces to**: AC-27, AC-30
 **Input data**: account with 10,000 live files in 200 folders, 400 retained revisions, 50 shares, 3 upload sessions with staged rows and reservations, 120 feed rows, 30 photo/video jobs and 60 derived rows (DS-03 subset), a quota row; hooks registered in order 06, 02, 03, 08, 20, 05, 07a; recording wrapper around each hook (records order and `remaining` values; delegates to the real hook).
@@ -94,6 +95,7 @@ Harness `H1`: Rust integration binary calling the 07 ports, real PostgreSQL 18 (
 **Implemented (AZ-3820, AZ-3825)**: `07_admin/tests/purger/drain.rs` with the real hooks of the v1.0 list 06, 02, 03, 08 (`MediaLifecycle`), 05, 07a and the media subset as rows (30 jobs over the account's revisions, 60 derived rows over committed blobs with files); 20 is not built in v1.0 and no stand-in is used (AZ-3825 flagged concern, open). 04's GC runs between purger cycles with 02's and 08's owner cleanups; after every purger cycle each blob without an owner row is queued `account_deleted` and due, and every derived blob is seen queued so before GC removes its file; the self-deadlock check (a hook inserting a row that references the account on its own connection while the purger holds `lock_deleting`) and its control (the same insert waits under `FOR UPDATE`) are in the same file.
 
 ### IT-07-10: Resume after a failed batch at each hook position
+**Size** (owner decision D89, 2026-12-28): 100 files in every run, 500 in the nightly run (`scripts/ci/full-size-tests.sh`).
 **Summary**: a batch failure at any step is logged and retried; the purge finishes without manual action.
 **Traces to**: AC-27
 **Input data**: same account as IT-07-9 (smaller: 500 files); a decorator around hook k in {1..7} (including `finalize_deletion` as step 8) fails the first call with an error and delegates afterwards; run 8 rounds, one per k; a ninth round drops the whole cycle after a partial batch (task cancelled mid-cycle) and starts a fresh purger instance.
@@ -211,6 +213,7 @@ The targets are proposed (the description sets none) and replaced by a measured 
 **Fail criteria**: any state change.
 
 ### ST-07-3: Admin demotion cannot be raced around the guard
+**Size** (owner decision D89, 2026-12-28): 5 rounds in every run, 100 in the nightly run (`scripts/ci/full-size-tests.sh`).
 **Summary**: the last-admin rule holds under injected delay between guard and write.
 **Traces to**: AC-23
 **Attack vector**: two operator and admin callers interleaving (CLI plus HTTP) with a test delay hook inside the transaction.

@@ -149,6 +149,7 @@ dangling blob_id -> typed failure (FK violation mapped, not a panic), no revisio
 **Max execution time**: 20 s; **Dependencies**: PostgreSQL, 04 `BlobRegistry::mark_committed_in_tx` in the test effect
 
 ### IT-02-13: 50 concurrent commits, feed exactly once, in order
+**Size** (owner decision D89, 2026-12-28): 10 repetitions in every run, 100 in the nightly run (`scripts/ci/full-size-tests.sh`).
 **Summary**: concurrent `publish` calls on one account produce a gapless `seq` run readable once from cursor 0.
 **Traces to**: AC-69
 **Description**: round A: 50 tasks each `publish` one new file at a barrier; round B: 50 tasks each update a different file twice; a reader runs `ChangeFeed::read` from `epoch.0` with `limit = 7` concurrently and again after the writers stop.
@@ -183,6 +184,7 @@ refused reservations (QuotaExceeded) never reach publish; failed entries leave u
 **Max execution time**: 90 s; **Dependencies**: PostgreSQL, 07a, 05
 
 ### IT-02-16: Listing and keyset paging
+**Size** (owner decision D89, 2026-12-28): 3,000 entries (3 pages) in every run, 10,000 (10 pages) in the nightly run (`scripts/ci/full-size-tests.sh`).
 **Summary**: `list_children` over the DS-02 folder is complete, ordered by `name_key`, de-duplicated and cursor-safe.
 **Traces to**: AC-6
 **Description**: 10,000 entries (9,500 files, 500 subfolders, mixed case/Unicode); fixed thumbnail map for 300 image items.

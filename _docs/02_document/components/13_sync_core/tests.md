@@ -30,6 +30,7 @@ Component tests complement the system-level scenarios in `02_document/tests/` an
 ## Blackbox Tests
 
 ### IT-13-1: Planner invariants under random failures (unit, property test)
+- **Size** (owner decision D89, 2026-12-28): 20 seeds x 1,000 runs, of them 20 with 25,600 blocks in every run and 200 in the nightly run (`scripts/ci/full-size-tests.sh`).
 - **Summary**: `UploadPlanner` never exceeds the lane limit and never loses a block.
 - **Traces to**: AC-3, AC-52
 - **Input**: seeded driver of `next_actions`/`on_result`/`on_session`/`on_commit`; 20 seeds x 1,000 runs; `block_count` in {1, 2, 25,600}; `lanes_max` in {1,2,4,8}; each result drawn from `Acked | HashRejected | Transient | BlockConflict | SessionGone` with failure probability 0, 0.1, 0.5.

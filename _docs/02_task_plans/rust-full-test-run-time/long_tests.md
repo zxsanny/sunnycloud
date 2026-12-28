@@ -1,12 +1,15 @@
 # The long tests: what to run every day and what at night
 
-Proposal for the owner (D89 in `_docs/OPERATOR_TODO.md`). Nothing here is applied: every test still runs at its full size.
+Decided by the owner on 2026-12-28 (D89 in `_docs/OPERATOR_TODO.md`): yes, all 13 tests of the first table. The everyday size is
+the default; `scripts/ci/full-size-tests.sh` sets `SUNNYCLOUD_FULL_TESTS` and runs all 13 at full size, nightly in CI (job
+`full-size-tests`) or by hand.
 
 Seconds: "in the run" is the second full run of 2026-12-28 (18 tests at once, 2 to 15 cores under the power guard); "alone"
 is the same test by itself. A test takes 2 to 4 times as long in the run because it shares the processor.
-"Everyday" seconds are estimates in proportion to the size; they are not measured.
+"Everyday" seconds are the estimates of the proposal. Measured on 2026-12-28: the 12 everyday versions together take 12 s and the 13
+full sizes 132 s, each set with nothing else running.
 
-## Proposed: a short version every day, today's size every night
+## Decided: a short version every day, the full size every night
 
 No acceptance criterion of the product (`acceptance_criteria.md`) names a size that the short version changes; for the listing,
 AC-6 names 10,000 entries for its speed, which the performance test measures. Today's sizes come from the test plans
@@ -20,7 +23,7 @@ AC-6 names 10,000 entries for its speed, which the performance test measures. To
 | tree `reader_listing::ds02_lists_in_ten_default_pages_…` | 103 s | 42 s | AC-6 (listing 10,000 entries), DS-02 | 10,000 entries, 10 pages | 3,000 entries, 3 pages | 35 s | A fault that needs more than 3 pages; the listing speed has its own performance test |
 | sharing `token_strength::ten_thousand_tokens_…` | 95 s | 24 s | AC-12, NFT-SEC-16 (its step 2 names 10,000) | 10,000 tokens | 2,000 tokens | 25 s | A weak bias in the random letters: the statistical check gets weaker with fewer tokens |
 | identity `account_creation_race::concurrent_redemptions_…` | 66 s | 18 s | AC-75 (names 2 at once), IT-01-8 | 200 rounds with 2 and with 16 racers | 20 rounds each | 8 s | A double account in fewer than about 1 of 20 races |
-| sync-core-proto `planner_property::invariants_hold_…` | 62 s | 18 s | AC-3, AC-52, IT-13-1 | 20 seeds, 1,000 runs each | 20 seeds, 100 runs each | 7 s | A planner fault that needs a rare order of failures |
+| sync-core-proto `planner_property::invariants_hold_…` | 62 s | 18 s | AC-3, AC-52, IT-13-1 | 20 seeds, 1,000 runs each | 20 seeds, 1,000 runs each, 1 of them large instead of 10 (100 runs never gave up, which the test must see) | 7 s | A planner fault that needs a rare order of failures in a large file |
 | decoder `video_transcode::a_long_saturating_clip_…` | 54 s | 13 s | AZ-3862 (at most 10 Mbit/s) | 20 s of 720p | only at night; the 4 s clip of 1080p stays | 0 s | A bit rate that creeps over the limit only after some seconds |
 | admin `last_admin_races::with_a_delay_after_the_lock_…` | 50 s | 42 s | AC-23, ST-07-3 | 100 rounds, two waits of 200 ms each | 5 rounds | 3 s | Little: the wait makes the race certain in every round |
 | admin `resume::it_07_10_a_failure_at_each_hook_…` | 49 s | not measured | AC-27, IT-07-10 | 500 files in each round | 100 files in each round (2 batches) | 12 s | A resume fault that needs more than 2 batches |

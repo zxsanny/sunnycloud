@@ -137,6 +137,7 @@ after setup_token_ttl -> InvitationRequired
 **Max execution time**: 5 s; **Dependencies**: PostgreSQL, mock-idp
 
 ### IT-01-8: Concurrent invite redemption creates one account
+**Size** (owner decision D89, 2026-12-28): 20 iterations in every run, 200 in the nightly run (`scripts/ci/full-size-tests.sh`).
 **Summary**: N parallel `complete` calls with one invite token create exactly one account.
 **Traces to**: AC-75
 **Description**: 200 iterations; each issues one member invite and runs 2, then 16, parallel `complete` calls from distinct provider identities on separate pool connections released by a barrier.

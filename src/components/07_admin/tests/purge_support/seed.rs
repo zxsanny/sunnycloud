@@ -32,21 +32,9 @@ pub struct Plan {
     pub derived: usize,
 }
 
-/// `tree-small` with the media subset (07 `tests.md`, IT-07-9): 10,000 files in 200 folders, 400 retained
-/// revisions, 50 shares, 120 stamped feed rows, 30 photo and video jobs, 60 derived rows. Every plan also has 3
-/// upload sessions (two large, one staged).
-pub const TREE_SMALL: Plan = Plan {
-    files: 10_000,
-    folders: 200,
-    retained: 400,
-    shares: 50,
-    feed_rows: 120,
-    receipts: 5,
-    jobs: 30,
-    derived: 60,
-};
-
-/// A plan of `files` files with the same proportions as `tree-small`.
+/// A plan of `files` files. 10,000 give `tree-small` with the media subset (07 `tests.md`, IT-07-9): 200 folders, 400
+/// retained revisions, 50 shares, 120 stamped feed rows, 30 photo and video jobs, 60 derived rows. Every plan also has
+/// 3 upload sessions (two large, one staged).
 pub fn files(files: usize) -> Plan {
     Plan {
         files,

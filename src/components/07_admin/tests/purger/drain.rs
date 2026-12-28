@@ -1,8 +1,9 @@
 //! IT-07-9 (AZ-3820 AC-1, AZ-3825 AC-1, AC-27, AC-30): the purger drains the real hooks of 06, 02, 03, 08, 05 and
 //! 07a in order with 04's GC between cycles, finalizes once and last, and leaves no row (jobs and derived rows
 //! included) or blob file of the account while other accounts keep theirs; every derived blob is queued
-//! `account_deleted` and due at once before 04's GC removes its file. The self-deadlock check: a hook that inserts a row referencing the account on its own
-//! connection while the purger holds its claim finishes (`FOR NO KEY UPDATE` leaves `FOR KEY SHARE` free).
+//! `account_deleted` and due at once before 04's GC removes its file. The self-deadlock check: a hook that inserts a
+//! row referencing the account on its own connection while the purger holds its claim finishes (`FOR NO KEY UPDATE`
+//! leaves `FOR KEY SHARE` free).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -21,7 +22,7 @@ use crate::purge_support::probes::{
 use crate::purge_support::recording::{
     Call, Log, RecordedAccounts, failed_calls, order_breach, record_hooks,
 };
-use crate::purge_support::seed::{self, TREE_SMALL};
+use crate::purge_support::seed;
 use crate::purge_support::world::{HOOK_NAMES, MEDIA_POSITION, PurgeWorld};
 
 const INSERT_WAIT: Duration = Duration::from_secs(5);
@@ -82,7 +83,8 @@ async fn it_07_9_purger_drains_every_hook_in_order_and_finalizes_last() {
     // Arrange
     let world = PurgeWorld::new(system_clock()).await;
     let wiring = world.wiring(world.api.clone()).await;
-    let target = seed::account(&world, TREE_SMALL).await;
+    let plan = seed::files(sc_testdb::everyday_or_full(1_000, 10_000));
+    let target = seed::account(&world, plan).await;
     let other = seed::account(&world, seed::files(30)).await;
     let mut conn = world.fixture().await;
     let media_before = media_rows(&mut conn, target.account).await;

@@ -65,6 +65,16 @@ pub struct TestDb {
     pub name: String,
 }
 
+/// The size of a test whose length comes from its repetitions or its data: `everyday`, or `full` in the nightly run,
+/// which sets `SUNNYCLOUD_FULL_TESTS` (`scripts/ci/full-size-tests.sh`, owner decision D89).
+pub fn everyday_or_full(everyday: usize, full: usize) -> usize {
+    if std::env::var_os("SUNNYCLOUD_FULL_TESTS").is_some() {
+        full
+    } else {
+        everyday
+    }
+}
+
 impl TestDb {
     /// A clone of the migrated template.
     pub async fn clone_template() -> TestDb {

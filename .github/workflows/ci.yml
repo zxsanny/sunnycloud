@@ -10,7 +10,8 @@ on:
     branches: [dev]
   push:
     branches: [dev]
-  # Nightly and manual: `pipelines-large` only (it is off the PR gate); every other job skips the schedule
+  # Nightly and manual: `pipelines-large`, `full-size-tests` and `settings-release` (off the PR gate); every other job
+  # skips the schedule
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
@@ -225,6 +226,42 @@ jobs:
       - name: 1 GiB worker input with flat API memory (AZ-3848 PT-08-3)
         working-directory: src
         run: ../scripts/ci/watchdog.sh --name pipeline-media-streams-1gib -- ../scripts/ci/run-one-test.sh cargo test --release --locked -p sunnycloud-server --test all -- --ignored --exact pipeline_media_streams::pt_08_3_functional_a_1_gib_worker_input_equals_its_manifest_with_flat_api_memory
+
+  # The 13 tests that the PR gate runs in a short version, at full size (owner decision D89, 2026-12-28).
+  # No Rust cache: a nightly run does not save one (only pushes do), so there is none to restore.
+  full-size-tests:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: scripts/ci/watchdog.sh --name setup-rust -- scripts/ci/setup-rust.sh
+      - name: Install cargo-nextest
+        run: scripts/ci/watchdog.sh --name install-tools -- scripts/ci/install-tools.sh cargo-nextest
+      - name: Install the media tools (vipsthumbnail, vipsheader, ffmpeg, ffprobe)
+        env: { WATCHDOG_STALL: '600' }
+        run: scripts/ci/watchdog.sh --name install-media-tools -- scripts/ci/install-tools.sh media-tools
+      - name: The long tests at full size
+        # The compile, and the longest test after the others, print nothing for minutes.
+        env: { WATCHDOG_STALL: '900' }
+        run: scripts/ci/watchdog.sh --name full-size-tests -- scripts/ci/full-size-tests.sh
 
   # AZ-3910 AC-2: the settings window in its shipping profile, with its size in the summary and the artifact. Nightly
   # and manual only: a fat-LTO build would lengthen the PR gate, and no size limit is set yet.

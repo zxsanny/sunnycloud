@@ -318,6 +318,7 @@ fn a_short_saturating_clip_comes_out_at_most_10_mbit_and_compliant() {
 }
 
 #[test]
+#[ignore = "the nightly run (scripts/ci/full-size-tests.sh, owner decision D89); the 4 s clip runs every day"]
 fn a_long_saturating_clip_comes_out_at_most_10_mbit_and_compliant() {
     assert_saturating_clip_is_held("20 s noisy 720p", 1280, 720, 20);
 }

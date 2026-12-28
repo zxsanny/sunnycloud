@@ -1,7 +1,7 @@
-//! ST-06-3 (AZ-3703 AC-3, AC-12, AC-20, NFT-SEC-17, FT-N-09): the 10,000 tokens of the token corpus (random,
-//! and near misses of live tokens: one character changed, truncated, case changed) opened from one address. In
-//! every minute calls 1 to 100 answer the one `NotFound` and call 101 `RateLimited`; the minute is moved on the
-//! manual clock, never slept. No near miss gets an answer a random token does not, and the live links still open.
+//! ST-06-3 (AZ-3703 AC-3, AC-12, AC-20, NFT-SEC-17, FT-N-09): the 10,000 tokens (1,000 every day) of the token corpus
+//! (random, and near misses of live tokens: one character changed, truncated, case changed) opened from one address. In
+//! every minute calls 1 to 100 answer the one `NotFound` and call 101 `RateLimited`; the minute is moved on the manual
+//! clock, never slept. No near miss gets an answer a random token does not, and the live links still open.
 
 use std::collections::{BTreeSet, HashMap};
 use std::net::{IpAddr, Ipv4Addr};
@@ -16,7 +16,6 @@ use crate::share_security::harness::Harness;
 use crate::share_security::link_factory::LinkFactory;
 use crate::share_security::visitor_support::VISITOR;
 
-const GUESSES: usize = 10_000;
 const MINUTE: Duration = Duration::from_secs(60);
 const ATTACKER: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 66));
 
@@ -31,12 +30,13 @@ async fn ten_thousand_guesses_get_one_answer_and_trip_the_address_limit_at_call_
         .iter()
         .map(|link| link.created.token.expose().to_owned())
         .collect();
-    let corpus = token_corpus(&texts, GUESSES, 3);
+    let guesses = sc_testdb::everyday_or_full(1_000, 10_000);
+    let corpus = token_corpus(&texts, guesses, 3);
     let limit = usize::try_from(harness.config.invalid_token_limit).expect("fits");
     assert_eq!(limit, 100, "the AC-20 number");
 
     // Act
-    let mut answers = Vec::with_capacity(GUESSES);
+    let mut answers = Vec::with_capacity(guesses);
     let mut call_in_minute = 0;
     for (kind, token) in &corpus {
         call_in_minute += 1;
@@ -78,7 +78,7 @@ async fn ten_thousand_guesses_get_one_answer_and_trip_the_address_limit_at_call_
             assert_eq!(&seen[&(kind, limited)], random, "{kind:?}");
         }
     }
-    let minutes = u64::try_from(GUESSES / (limit + 1)).expect("fits");
+    let minutes = u64::try_from(guesses / (limit + 1)).expect("fits");
     let counts = harness.limiter.stats().get(LimitId::ShareTokenIp);
     assert_eq!((counts.tripped, counts.limited), (minutes, minutes));
     for (link, answer) in live.iter().zip(&live_answers) {

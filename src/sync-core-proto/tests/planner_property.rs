@@ -15,7 +15,6 @@ use uuid::Uuid;
 
 const SEEDS: u64 = 20;
 const RUNS_PER_SEED: u64 = 1_000;
-const LARGE_EVERY: u64 = 100;
 const SMALL_BLOCKS: [u32; 2] = [1, 2];
 const LARGE_BLOCKS: u32 = 25_600;
 const LANES: [u32; 4] = [1, 2, 4, 8];
@@ -278,10 +277,14 @@ fn run_life(noise: &mut Noise, blocks: u32, lanes_max: u32, fail: f64) -> Outcom
 fn invariants_hold_under_random_failures() {
     let mut tally = [0u32; 3];
     let mut no_failure_not_done = 0;
+    // The nightly run sets the variable (`scripts/ci/full-size-tests.sh`, owner decision D89).
+    let full = std::env::var_os("SUNNYCLOUD_FULL_TESTS").is_some();
+    // The large files take nearly all of the time, so an everyday run has one per seed instead of ten.
+    let large_every = if full { 100 } else { RUNS_PER_SEED };
     for seed in 1..=SEEDS {
         let mut noise = Noise(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         for run in 0..RUNS_PER_SEED {
-            let blocks = if run % LARGE_EVERY == 0 {
+            let blocks = if run % large_every == 0 {
                 LARGE_BLOCKS
             } else {
                 SMALL_BLOCKS[noise.below(SMALL_BLOCKS.len())]

@@ -123,6 +123,7 @@ Another account using C1: independent (no cross-account replay)
 **Max execution time**: 20 s; **Dependencies**: PostgreSQL, 02, 04, 07a
 
 ### IT-03-9: Effects inside the commit transaction; reaper vs commit
+**Size** (owner decision D89, 2026-12-28): 50 iterations of (b) in every run, 500 in the nightly run (`scripts/ci/full-size-tests.sh`).
 **Summary**: `BlobCommitEffect` locks the session row; a reaped session fails only that entry and rolls back its quota release; reaper and commit never both release.
 **Traces to**: AC-68, AC-74
 **Description**: (a) reap the session between `commit_upload` validation and `publish` (decorator pause), then publish. (b) 500 iterations: `SessionReaper::run_cycle` racing `commit_upload` on one expired-or-expiring session.

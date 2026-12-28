@@ -8,7 +8,7 @@ use sunnycloud_tree::PgTreeReader;
 use uuid::Uuid;
 
 use crate::tree::mutation_support::Tree;
-use crate::tree::reader_support::{DS02_ENTRIES, ds02, reader};
+use crate::tree::reader_support::{DS02_FOLDER_EVERY, ds02, reader};
 
 /// Every page from the start, following `next` with the default limit.
 async fn all_pages(reader: &PgTreeReader, account: Uuid, folder: Uuid) -> Vec<ListingPage> {
@@ -33,13 +33,18 @@ fn key_of(name: &str) -> String {
 }
 
 /// `ds02_lists_in_ten_default_pages_of_unique_names_in_name_key_order` and
-/// `ds02_clamps_the_limit_and_refuses_a_garbage_cursor_a_file_and_a_missing_id` on one DS-02 seed (10,000 rows).
+/// `ds02_clamps_the_limit_and_refuses_a_garbage_cursor_a_file_and_a_missing_id` on one DS-02 seed (10,000 rows, 3,000
+/// every day).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ds02_lists_in_ten_default_pages_in_name_key_order_clamps_the_limit_and_refuses_bad_targets()
  {
     // Arrange
     let tree = Tree::new().await;
-    let (folder, file) = ds02(&tree).await;
+    let entries = sc_testdb::everyday_or_full(3_000, 10_000);
+    let folder_count = entries / DS02_FOLDER_EVERY;
+    let first_folders = folder_count * 3 / 5;
+    let limit = u32::try_from(first_folders).expect("fits");
+    let (folder, file) = ds02(&tree, entries).await;
     let paging = reader(&tree, 1000);
     let clamping = reader(&tree, 1500);
     let account = tree.account;
@@ -60,10 +65,10 @@ async fn ds02_lists_in_ten_default_pages_in_name_key_order_clamps_the_limit_and_
     let folders = TreeReader::list_folders(&paging, account, folder, None, 0)
         .await
         .expect("the folders");
-    let some = TreeReader::list_folders(&paging, account, folder, None, 300)
+    let some = TreeReader::list_folders(&paging, account, folder, None, limit)
         .await
         .expect("the first folders");
-    let rest = TreeReader::list_folders(&paging, account, folder, some.next.as_deref(), 300)
+    let rest = TreeReader::list_folders(&paging, account, folder, some.next.as_deref(), limit)
         .await
         .expect("the other folders");
 
@@ -73,19 +78,26 @@ async fn ds02_lists_in_ten_default_pages_in_name_key_order_clamps_the_limit_and_
         .flat_map(|page| page.items.iter().map(|item| key_of(&item.name)))
         .collect();
     let unique: HashSet<&String> = keys.iter().collect();
-    assert_eq!(pages.len(), 10, "ten default pages");
-    assert_eq!(keys.len(), DS02_ENTRIES, "every entry once");
-    assert_eq!(unique.len(), DS02_ENTRIES, "unique names");
+    assert_eq!(pages.len(), entries / 1000, "default pages");
+    assert_eq!(keys.len(), entries, "every entry once");
+    assert_eq!(unique.len(), entries, "unique names");
     assert!(
         keys.windows(2).all(|pair| pair[0] < pair[1]),
         "name_key order"
     );
     assert!(
-        pages[..9].iter().all(|page| page.items.len() == 1000
-            && page.next.as_deref() == page.items.last().map(|item| key_of(&item.name)).as_deref()),
+        pages[..pages.len() - 1]
+            .iter()
+            .all(|page| page.items.len() == 1000
+                && page.next.as_deref()
+                    == page.items.last().map(|item| key_of(&item.name)).as_deref()),
         "full pages continue after their last key"
     );
-    assert_eq!(pages[9].next, None, "the last page has no next");
+    assert_eq!(
+        pages.last().expect("a page").next,
+        None,
+        "the last page has no next"
+    );
     assert_eq!(clamped.items.len(), 1500, "the limit is clamped");
     assert!(clamped.next.is_some(), "a clamped page continues");
     assert!(
@@ -104,11 +116,11 @@ async fn ds02_lists_in_ten_default_pages_in_name_key_order_clamps_the_limit_and_
         .filter(|item| item.kind == NodeKind::Folder)
         .map(|item| item.id)
         .collect();
-    assert_eq!(listed.len(), 500, "the folders among the entries");
+    assert_eq!(listed.len(), folder_count, "the folders among the entries");
     assert_eq!(ids(&folders), listed, "every folder in the same order");
     assert_eq!(folders.next, None);
     assert_eq!([ids(&some), ids(&rest)].concat(), listed, "two pages");
-    assert_eq!((some.items.len(), rest.next), (300, None));
+    assert_eq!((some.items.len(), rest.next), (first_folders, None));
     drop(paging);
     drop(clamping);
     tree.finish().await;

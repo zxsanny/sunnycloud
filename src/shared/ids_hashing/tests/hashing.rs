@@ -80,7 +80,8 @@ fn derive_client_key_is_equal_across_processes() {
     let stdout = String::from_utf8(output.stdout).expect("utf-8 output");
     let child_key = stdout
         .lines()
-        .find_map(|line| line.strip_prefix(CHILD_MARK))
+        // On one core the test harness prints the test's name first, on the same line.
+        .find_map(|line| line.split_once(CHILD_MARK).map(|(_, key)| key))
         .expect("child printed the key");
 
     let (device, asset, file) = fixed_inputs();

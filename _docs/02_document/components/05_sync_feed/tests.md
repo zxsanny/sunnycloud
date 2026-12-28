@@ -37,6 +37,7 @@ Statement log: stamp is ONE data-modifying statement (single CTE)
 **Dependencies**: PostgreSQL
 
 ### IT-05-2: 50 concurrent stamping transactions
+**Size** (owner decision D89, 2026-12-28): 10 rounds in every run, 100 in the nightly run (`scripts/ci/full-size-tests.sh`).
 **Summary**: concurrent writers on one account produce `seq` 1..N exactly once.
 **Traces to**: AC-69
 **Description**: 50 tasks at a barrier; each opens a transaction, writes a node fixture row, calls `stamp` as the last statement, COMMIT; 20% of tasks ROLLBACK instead; repeated 100 rounds. A reader loops `read` from `E.0`.

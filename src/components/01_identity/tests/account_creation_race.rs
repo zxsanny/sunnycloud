@@ -13,7 +13,6 @@ use support::sign_in::{CLIENT_IP, GITHUB, HOST};
 use tokio::sync::Barrier;
 use tokio::task::JoinSet;
 
-const ITERATIONS: u64 = 200;
 const MOST_RACERS: u32 = 16;
 
 struct Tally {
@@ -79,9 +78,10 @@ async fn concurrent_redemptions_of_one_invite_create_exactly_one_account_and_the
         .expect("register the hooks");
 
     // Act
+    let iterations = sc_testdb::everyday_or_full(20, 200) as u64;
     let mut failures = Vec::new();
     for racers in [2, u64::from(MOST_RACERS)] {
-        for iteration in 0..ITERATIONS {
+        for iteration in 0..iterations {
             rig.member_invite(&format!("sc_inv_race-{racers}-{iteration}"))
                 .await;
             let before = rig.rows().await;

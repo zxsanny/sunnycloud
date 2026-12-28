@@ -14,7 +14,6 @@ use crate::feed::stamp::Attempt;
 use crate::feed::support::{Fixture, account_with_feed, insert_folders, root_node};
 
 const WRITERS: usize = 50;
-const ROUNDS: usize = 100;
 const ROLLBACK_EVERY: usize = 5;
 
 #[derive(Clone)]
@@ -98,12 +97,13 @@ async fn assert_gapless(fixture: &Fixture, writer: &Writer, seqs: &mut [Seq]) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn fifty_writers_over_a_hundred_rounds_with_rollbacks_stamp_each_integer_once() {
     // Arrange
+    let rounds = sc_testdb::everyday_or_full(10, 100);
     let (fixture, writer) = one_account(WRITERS as u32).await;
     let mut seqs = Vec::new();
     let mut rolled_back = 0;
 
     // Act
-    for round in 0..ROUNDS {
+    for round in 0..rounds {
         let barrier = Arc::new(Barrier::new(WRITERS));
         let tasks: Vec<_> = (0..WRITERS)
             .map(|index| {
@@ -124,8 +124,8 @@ async fn fifty_writers_over_a_hundred_rounds_with_rollbacks_stamp_each_integer_o
     }
 
     // Assert
-    assert_eq!(rolled_back, ROUNDS * WRITERS / ROLLBACK_EVERY);
-    assert_eq!(seqs.len(), ROUNDS * WRITERS - rolled_back);
+    assert_eq!(rolled_back, rounds * WRITERS / ROLLBACK_EVERY);
+    assert_eq!(seqs.len(), rounds * WRITERS - rolled_back);
     assert_gapless(&fixture, &writer, &mut seqs).await;
     drop(writer);
     fixture.finish().await;

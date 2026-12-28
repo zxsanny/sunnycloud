@@ -220,6 +220,7 @@ Implementation (AZ-3703): ST-06-1, 2, 3, 7, 8 are `tests/share_security/` (with 
 **Pass criteria**: 0 successful cross-account calls; A's row unchanged. **Fail criteria**: any change or any listing of A's link.
 
 ### ST-06-2: Token strength and storage
+**Size** (owner decision D89, 2026-12-28): 2,000 links in every run, 10,000 in the nightly run (`scripts/ci/full-size-tests.sh`).
 **Summary**: tokens are 256-bit random with prefix, stored hashed, never logged.
 **Traces to**: AC-12
 **Attack vector**: database/log disclosure, token prediction.
@@ -228,6 +229,7 @@ Implementation (AZ-3703): ST-06-1, 2, 3, 7, 8 are `tests/share_security/` (with 
 **Pass criteria**: 0 plaintext matches; chi-square on bytes not rejecting uniformity at p = 0.001. **Fail criteria**: any plaintext token found. System: NFT-SEC-16.
 
 ### ST-06-3: Enumeration
+**Size** (owner decision D89, 2026-12-28): 1,000 tokens in every run, 10,000 in the nightly run (`scripts/ci/full-size-tests.sh`).
 **Summary**: guessing tokens yields identical answers and trips the IP limit.
 **Traces to**: AC-12, AC-20
 **Attack vector**: 10,000 random and near-miss tokens (one char changed from a live token, truncated, case-changed).

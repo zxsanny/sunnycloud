@@ -1,9 +1,9 @@
-//! IT-07-10 (AZ-3820 AC-2, AZ-3825 AC-2, NFT-RES-30): a 500-file account with its jobs and derived rows; one round
-//! per position where the first call fails (each hook of 06, 02, 03, 08, 05, 07a, then `finalize_deletion`), and one
-//! round where the cycle is dropped mid-step
-//! and a fresh purger instance on a fresh pool takes over. Each failure is one ERROR line with the account id and
-//! the position and no row data; the purge resumes without further errors; the account stays `deleting` until the
-//! finalize; the end is clean with one `account_deleted`.
+//! IT-07-10 (AZ-3820 AC-2, AZ-3825 AC-2, NFT-RES-30): a 500-file account (100 files every day) with its jobs and
+//! derived rows; one round per position where the first call fails (each hook of 06, 02, 03, 08, 05, 07a, then
+//! `finalize_deletion`), and one round where the cycle is dropped mid-step and a fresh purger instance on a fresh pool
+//! takes over. Each failure is one ERROR line with the account id and the position and no row data; the purge resumes
+//! without further errors; the account stays `deleting` until the finalize; the end is clean with one
+//! `account_deleted`.
 
 use std::sync::Arc;
 
@@ -20,7 +20,10 @@ use crate::purge_support::seed::{self, NAME_MARKER};
 use crate::purge_support::world::{HOOK_NAMES, MEDIA_POSITION, PurgeWorld, Wiring};
 use crate::purger_logs::capture;
 
-const FILES: usize = 500;
+/// Two batches of the hooks every day.
+fn files() -> usize {
+    sc_testdb::everyday_or_full(100, 500)
+}
 
 /// What one round left behind: the account, whether the purge finished and the state once the failure had fired.
 struct Round {
@@ -39,7 +42,7 @@ async fn failing_round(
     position: usize,
     expected: &'static str,
 ) -> Round {
-    let target = seed::account(world, seed::files(FILES)).await;
+    let target = seed::account(world, seed::files(files())).await;
     world.request_deletion(target.account).await;
     let log = Log::default();
     let fault = (position < HOOK_NAMES.len()).then_some((position, Fault::FailNext));
@@ -146,7 +149,7 @@ async fn it_07_10_a_cycle_dropped_mid_step_is_finished_by_a_fresh_purger() {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
     let world = PurgeWorld::new(clock).await;
     let wiring = world.wiring(world.api.clone()).await;
-    let target = seed::account(&world, seed::files(FILES)).await;
+    let target = seed::account(&world, seed::files(files())).await;
     world.request_deletion(target.account).await;
     let entered = Arc::new(Notify::new());
     let log = Log::default();

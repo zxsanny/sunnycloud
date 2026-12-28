@@ -245,8 +245,9 @@ async fn with_a_delay_after_the_lock_the_second_demotion_waits_and_exactly_one_p
     let pair = Pair::seed(&mut conn).await;
 
     // Act
-    let mut rounds = Vec::with_capacity(DEMOTION_ROUNDS);
-    for _ in 0..DEMOTION_ROUNDS {
+    let count = sc_testdb::everyday_or_full(5, DEMOTION_ROUNDS);
+    let mut rounds = Vec::with_capacity(count);
+    for _ in 0..count {
         pair.reset(&mut conn).await;
         rounds.push(demote_each_other(&world, &pair).await);
     }

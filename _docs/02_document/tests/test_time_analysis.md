@@ -82,9 +82,24 @@ It was not measured. The runs of early December (172.5 s for 3,743 tests) had no
 * 28 tests run alone, one after another: about 49 s at the start (27 and 47 s in the second run). Each measures a time limit or fills a volume.
 * The power guard of rig (400 W for the whole server) and the heat of its processors decide the number of cores, until the server moves.
 * Tests that are long because of their rounds or data size: 79 tests over 10 s make 2,722 s of the 5,053 s. The longest,
-  `publish_concurrency`, runs from second 47 to 325, so it alone sets the length of the run. The proposal for them waits for the owner:
-  `_docs/02_task_plans/rust-full-test-run-time/long_tests.md`.
+  `publish_concurrency`, ran from second 47 to 325, so it alone set the length of the run. The owner decided that 13 of them run short
+  every day and at full size every night (next section).
 * Deleting old file versions is slow in the product itself, a missing index: queue item `revision-delete-missing-index`.
+
+**The same day, with 13 long tests in a short version** (owner decision D89; sizes and what each loses:
+`_docs/02_task_plans/rust-full-test-run-time/long_tests.md`)
+
+| | Before | After |
+|---|---:|---:|
+| Wall | 347.2 s | 251.6 s |
+| Summed test time | 5,053 s | 3,326 s |
+| Processor time of the tests (user + system) | 1,386 s | 1,107 s |
+| Result | all 5,004 passed | all 5,003 passed (one clip runs only at night) |
+| Cores the power guard allowed, median | 5 | 7 |
+
+The second run also had more cores, so not all of the gain comes from the shorter tests. The first 52 s are the tests that run alone, and
+in the last 24 s one test ran by itself (`ten_thousand_seeded_passphrases_...`): it now starts before the others. The 13 tests at full size
+take 132 s on rig with nothing else running (`scripts/ci/full-size-tests.sh`).
 
 ## What was measured and changed
 

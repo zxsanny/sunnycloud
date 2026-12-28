@@ -56,4 +56,5 @@ the secret scan, `check-release-symbols.sh` (the `images` job: no `test-clock` s
 IT-11 and IT-12 suites, `vault-core`, `mobile` and `web`.
 
 `pipelines-large` (the four 1 GiB cases) is off the PR gate: it runs on `schedule` (nightly, 02:17 UTC, on the default branch) and
-`workflow_dispatch` only; the schedule skips every other job. CI does not run `tests/run.sh`.
+`workflow_dispatch` only, and so do `settings-release` and `full-size-tests`: 13 long tests that every other run makes shorter, at
+full size (`scripts/ci/full-size-tests.sh`, owner decision D89). The schedule skips every other job. CI does not run `tests/run.sh`.

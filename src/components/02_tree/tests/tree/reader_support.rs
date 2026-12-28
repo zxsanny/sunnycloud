@@ -1,6 +1,6 @@
 //! The reader of the tests (AZ-3707) on the API role, files written through the real `publish`, and the DS-02
-//! folder: 10,000 entries (9,500 files, 500 folders) with mixed case and Unicode names, the folders made by
-//! `create_folder` and the files by 500-entry `publish` batches.
+//! folder: 10,000 entries (9,500 files, 500 folders; 3,000 entries every day) with mixed case and Unicode names, the
+//! folders made by `create_folder` and the files by 500-entry `publish` batches.
 
 use contracts::{EntryResult, PublishResult, TreeCommit};
 use sunnycloud_tree::{PgTreeReader, TreeConfig};
@@ -10,10 +10,9 @@ use crate::tree::maintenance_support;
 use crate::tree::mutation_support::Tree;
 use crate::tree::publish_support::{actor, new_file};
 
-pub const DS02_ENTRIES: usize = 10_000;
 const DS02_BATCH: usize = 500;
 /// Every 20th entry is a folder: 500 of 10,000.
-const DS02_FOLDER_EVERY: usize = 20;
+pub const DS02_FOLDER_EVERY: usize = 20;
 const DS02_STEMS: [&str; 8] = [
     "alpha",
     "Beta",
@@ -72,9 +71,9 @@ pub fn ds02_name(index: usize) -> String {
     format!("{} {index:05}", DS02_STEMS[index % DS02_STEMS.len()])
 }
 
-/// The DS-02 folder under the root of the tree's account, with fresh planner statistics; returns the folder and
-/// the id of one of its files.
-pub async fn ds02(tree: &Tree) -> (Uuid, Uuid) {
+/// The DS-02 folder of `entries` entries under the root of the tree's account, with fresh planner statistics; returns
+/// the folder and the id of one of its files.
+pub async fn ds02(tree: &Tree, entries: usize) -> (Uuid, Uuid) {
     let folder = tree
         .service
         .create_folder(tree.account, tree.root, "DS-02")
@@ -82,7 +81,7 @@ pub async fn ds02(tree: &Tree) -> (Uuid, Uuid) {
         .expect("create the DS-02 folder")
         .id;
     let mut files = Vec::new();
-    for index in 0..DS02_ENTRIES {
+    for index in 0..entries {
         if index % DS02_FOLDER_EVERY == 0 {
             tree.service
                 .create_folder(tree.account, folder, &ds02_name(index))
@@ -95,14 +94,14 @@ pub async fn ds02(tree: &Tree) -> (Uuid, Uuid) {
     let blobs = tree.blobs(files.len()).await;
     let mut file = None;
     for (names, blobs) in files.chunks(DS02_BATCH).zip(blobs.chunks(DS02_BATCH)) {
-        let entries = names
+        let batch = names
             .iter()
             .zip(blobs)
             .map(|(name, blob)| new_file(folder, name, *blob))
             .collect();
         let result = tree
             .service
-            .publish(actor(tree.account), entries, Vec::new(), sc_testdb::START)
+            .publish(actor(tree.account), batch, Vec::new(), sc_testdb::START)
             .await
             .expect("publish a DS-02 batch");
         let PublishResult::Published(results) = result else {
