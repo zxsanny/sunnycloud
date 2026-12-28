@@ -1,13 +1,6 @@
 ---
-kind: queue-item
-order: 550
-source: operator in chat, 2026-12-28 (build and test time of the Rust code); `_docs/loops/loop20/plan20.md` "Real levers", 3
-origin: operator
-depends_on: []
-status: ready
-blocked_on: 
-created: 2026-12-28
-scanned:
+loop: 49
+branch: dev
 ---
 # New worktrees reuse compiled libraries
 
@@ -37,3 +30,12 @@ The `sccache` release binary in a user folder; no `sudo`.
 
 ## Constraints
 Local builds only: CI keeps `Swatinem/rust-cache`. Release builds do not use the cache.
+
+## Flagged concerns
+| Concern | Owner | Status | Severity |
+|---|---|---|---|
+| rig runs builds only under the power guard, whose core limit changes, so every pair of builds is compared by processor time first and wall time second | agent | accepted-risk | Low |
+| `sccache` runs a background server that starts by itself; it must not be left running after a trial that is refused | agent | open | Low |
+
+## Expected results
+The acceptance checks above are the expected results; no product input or output.
