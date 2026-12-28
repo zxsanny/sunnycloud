@@ -23,6 +23,10 @@ The project itself operates no production service. "Production" means the docume
 * Each worktree has its own `src/target` (11 GB after a first build). A shared cache of compiled libraries (`sccache`) was measured and
   refused on 2026-12-28: no gain in wall time, 6 % less processor time
   (`_docs/02_task_plans/rust-shared-build-cache/queue_item.md`).
+* The linker is the `lld` that Rust brings and the code generator is LLVM. The `mold` linker (10 to 17 % more processor time for a
+  rebuild) and Cranelift (1 to 5 % less, but only with nightly Rust, and the transfer tests
+  then need 6 times the processor time) were measured and refused on 2026-12-28
+  (`_docs/02_task_plans/rust-linker-and-cranelift-trial/queue_item.md`).
 
 ## Configuration
 
