@@ -45,3 +45,8 @@ source: 2026-12-24, the owner moves development from zxstation to rig
   (ciphers, sqlx) changes nothing. Set it for our crate (`src/Cargo.toml`, `[profile.dev.package]`) and measure.
 - **The SSD of `/azaion` falls to about 47 MB/s** after some 40 GB written in one go; tests then fail on the database after 5 s. Wait, or use the
   database in memory above. `rig-run.sh` also refuses or slows a run while another job heats the processors: repeat later, never go around it.
+- **Failures only on time limits in a full run** (loop 53): `check-coverage.sh` starts 18 tests at once, whatever the guard
+  allows. Beside jobs of other projects the guard gave 1 to 8 cores: 1 and 22 failures, then a kill at 414 W. With
+  `NEXTEST_TEST_THREADS=8` after ten calm minutes (`ups.load` under 55, processors under 85 C, graphics card idle) all 5,003 passed
+  in 254 s. Wait for the calm first; a run beside other jobs costs an hour and proves nothing.
+- **`sunnycloud-daemon` takes no arguments**: `--help` starts the real daemon in the home folder (`~/.local/state/sunnycloud`).

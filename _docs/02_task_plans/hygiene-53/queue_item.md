@@ -5,7 +5,7 @@ source: found in passing (open Dependabot pull requests, 2026-12-28)
 origin: agent
 severity: medium
 depends_on: []
-status: claimed
+status: done
 loop: 53
 branch: dev
 blocked_on:

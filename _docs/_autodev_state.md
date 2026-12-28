@@ -3,21 +3,19 @@
 ## Current Step
 flow: existing-code
 kind: product
-step: 10
-name: Implement
-status: in_progress
+step: 9
+name: New Task
+status: not_started
 sub_step:
-  phase: 11
-  name: ci-parity-gate
-  detail: "changes uncommitted; lint, feature legs, audit green; full suite with coverage not green yet, only time limits"
+  phase: 0
+  name: awaiting-invocation
+  detail: ""
 retry_count: 0
 tracker: jira
 loop: 53
-waiting_on: a calm rig for the full test run of loop 53 (414 W at the UPS, 2026-12-28T22:30Z)
+waiting_on: needs N6, N7, N9, N13, N19, N20, N23, N28, N30, N32; decision D90; a yes for hygiene entry 2 (checked 2026-12-29)
 branch: dev
-plan_artifact: _docs/loops/loop53/plan53.md
-plan_confirmed: true
-plan_step_index: 1
+plan_step_index: 0
 assess_round: 0
 role: launcher
 

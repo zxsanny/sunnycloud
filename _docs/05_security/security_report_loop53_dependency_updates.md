@@ -17,6 +17,6 @@ so the code review parts (injection, sign-in, rights, headers, outbound calls) h
 ## Found while checking
 | # | Severity | Finding | What was done |
 |---|----------|---------|---------------|
-| 1 | Low | The pull requests brought `syn` 3.0.12 and `zbus` 5.19.1, both published the same day. `syn` runs inside every build, the live server's too, and a tampered release is usually found only after some days. `.github/dependabot.yml` sets no waiting time | older versions taken; a waiting time in `dependabot.yml` is entry 4 of `_docs/02_tasks/backlog/hygiene.md` |
+| 1 | Low | The pull requests brought `syn` 3.0.12 and `zbus` 5.19.1, both published the same day. `syn` runs inside every build, the live server's too, and a tampered release is usually found only after some days. Dependabot waits three days by default for the package it proposes, but `syn` came along with `clap` | older versions taken; entry 3 of `_docs/02_tasks/backlog/hygiene.md` says to check the date of every changed package |
 
 Not checked: the contents of the two new base images were not run through an image scanner.
