@@ -98,8 +98,9 @@ It was not measured. The runs of early December (172.5 s for 3,743 tests) had no
 | Cores the power guard allowed, median | 5 | 7 |
 
 The second run also had more cores, so not all of the gain comes from the shorter tests. The first 52 s are the tests that run alone, and
-in the last 24 s one test ran by itself (`ten_thousand_seeded_passphrases_...`): it now starts before the others. The 13 tests at full size
-take 132 s on rig with nothing else running (`scripts/ci/full-size-tests.sh`).
+in the last 24 s one test ran by itself (`ten_thousand_seeded_passphrases_...`); it now starts before the others. A third run with that change,
+on a quiet host with a median of 10 cores: **212.1 s**, all 5,003 passed. The 13 tests at full size take 132 s on rig with nothing else
+running (`scripts/ci/full-size-tests.sh`).
 
 ## What was measured and changed
 
