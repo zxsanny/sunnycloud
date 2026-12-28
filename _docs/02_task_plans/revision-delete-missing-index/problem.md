@@ -1,14 +1,6 @@
 ---
-kind: queue-item
-order: 590
-source: found in passing (loop 48, full Rust test run)
-origin: agent
-severity: medium
-depends_on: []
-status: ready
-blocked_on: 
-created: 2026-12-28
-scanned:
+loop: 52
+branch: dev
 ---
 # Deleting old file versions does not read the whole file table
 
@@ -33,3 +25,6 @@ The time to delete a batch of revisions does not depend on how many files the se
 2. The cost on the write side is recorded: a batch of 500 new files before and after, and the size of the index.
 3. For `upload_sessions` the same is measured; it gets an index only if the numbers ask for one.
 4. The migration does not block writes for long on a live server with many files: how it was made is written down.
+
+## Expected results
+The acceptance checks above are the expected results; no product input or output.

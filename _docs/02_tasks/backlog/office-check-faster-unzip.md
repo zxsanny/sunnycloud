@@ -1,6 +1,13 @@
 ---
-loop: 52
-branch: dev
+kind: queue-item
+order: 580
+source: operator in chat, 2026-12-28 (comparison of Rust, Blood and Rattle on the Office save check)
+origin: operator
+depends_on: []
+status: ready
+blocked_on: 
+created: 2026-12-28
+scanned:
 ---
 # Faster unzipping in the Office save check
 
@@ -39,6 +46,3 @@ unpacking in our own code.
 the present library, and its size does not grow. The files come from people and are not trusted, so a library written in C
 needs a stated reason and stays inside the separate check process. No second zip reader where the present one can be
 given the faster library.
-
-## Expected results
-The acceptance checks above are the expected results; no product input or output.
