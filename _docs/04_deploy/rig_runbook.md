@@ -266,10 +266,22 @@ files with pictures open in a vault. Only the api image was built (278 W, 62 C o
 no server image contains it). The site answered 502 for about 23 seconds. All services healthy, no restarts, row counts unchanged, the public
 page equals the image's, no `Bun.` call left in the served Word code. Backup: `db-before-2996ddbd-20261227T152300Z.dump`.
 
+Redeployed 2026-12-28, 16:45 UTC, with `b450d380` (all of `dev`, loops 48 to 52), at the owner's word ("release it to prod"): deleting old
+file versions no longer reads the whole file table (two indexes). The rest since `2996ddbd` is tests, build settings of development and
+documents. GitHub CI green on that commit. Only the api image was built, on rig (next section): 13 minutes, 225 W at most; worker and decoder
+are the images of `2996ddbd` with a new tag. Two builds before it were stopped by their guard, because CI jobs of other projects took
+processor 0 to 102 C and the server to 442 W; the build then waited an hour for them. The two migrations were tried on a copy of the live
+database first (10 ms, no row lost, both revert). The site answered 502 for about 15 seconds. All services healthy, no restarts, no error in
+the logs, `doctor` all ok, the public page equals the image's. Way back: `sunnycloud migrate revert` twice with the new image, then
+`rollback` (not tried on the live site). Backup: `db-before-b450d380-20261228T164445Z.dump` (read back in full). Not tested: a signed-in walk.
+
 ## Build on rig under a CPU limit (owner's yes, 2026-12-26)
 
 Building on zxstation is a precaution, not a need. The api image took 9 minutes on rig, at most 246 W for the whole server and 93 C on the
 warmer processor. `scripts/dev/rig-run.sh` does not cover it: Docker builds outside the command's own process group.
+
+Since 2026-12-28 `scripts/dev/rig-release-build.sh` does steps 1, 2, 5, 6 and 9 for the api image; steps 3, 4, 7 and 8 are by hand. Its
+freeze beside other jobs has not been needed in a real build yet.
 
 1. A builder of its own on the per-user engine: `docker buildx create --name <n> --driver docker-container --driver-opt
    cpu-period=100000 --driver-opt cpu-quota=200000`. Check `/sys/fs/cgroup/cpu.max` in its container before building.
@@ -287,6 +299,9 @@ warmer processor. `scripts/dev/rig-run.sh` does not cover it: Docker builds outs
    removed` for a build left there (2026-12-27).
 8. Before the update, start the new api image three times (`docker run --rm --network none <image> version`): each under 2.5 seconds, or
    wait. A busy disk turns seconds of 502 into minutes.
+9. CI jobs of other projects have no power guard: wait until none runs (`pgrep -f '[/]woodpecker/src'`), below 200 W, for two minutes.
+   When they start again, drop to 5 %, and from 330 W `docker pause` the builder until the server is calm: it then adds no load and the
+   work is kept. With 5 cores at most the build took 13 minutes (2026-12-28).
 
 ## Build on zxstation (owner's go, 2026-12-23)
 

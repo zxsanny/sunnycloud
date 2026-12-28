@@ -5,7 +5,7 @@ source: operator in chat, 2026-12-28 (comparison of Rust, Blood and Rattle on th
 origin: operator
 depends_on: []
 status: blocked
-blocked_on: a session on zxstation, or N28 (the timing needs a release build, and none is allowed on rig until its UPS is replaced)
+blocked_on: a session on zxstation, N28, or the owner's yes to a guarded release build on rig (rig_runbook.md allows one for the images of a release only)
 created: 2026-12-28
 scanned:
 ---
