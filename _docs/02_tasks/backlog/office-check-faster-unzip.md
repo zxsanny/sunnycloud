@@ -4,8 +4,8 @@ order: 580
 source: operator in chat, 2026-12-28 (comparison of Rust, Blood and Rattle on the Office save check)
 origin: operator
 depends_on: []
-status: ready
-blocked_on: 
+status: blocked
+blocked_on: a session on zxstation, or N28 (the timing needs a release build, and none is allowed on rig until its UPS is replaced)
 created: 2026-12-28
 scanned:
 ---
@@ -46,3 +46,8 @@ unpacking in our own code.
 the present library, and its size does not grow. The files come from people and are not trusted, so a library written in C
 needs a stated reason and stays inside the separate check process. No second zip reader where the present one can be
 given the faster library.
+
+## Notes for the one who takes it (2026-12-28)
+Not measured yet. A candidate needs no second zip reader in one case only: `flate2` with `zlib-ng` is a feature of the library that
+`betteroffice-opc` already uses, but Cargo turns it on for the whole server program, not for the check process alone. With
+`libdeflater` the check must unpack in its own code (`zip` gives the packed bytes of an entry through `by_index_raw`).

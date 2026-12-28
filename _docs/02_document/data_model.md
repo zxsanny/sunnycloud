@@ -196,6 +196,7 @@ Indexes:
 - `nodes_feed_idx` `(account_id, seq)` — feed reads (section 7); `seq` and this index belong to 05 sync_feed.
 - `nodes_parent_idx` `(parent_id)` — backs the self FK and leaf-first deletes (the partial unique index cannot; extra space is the accepted cost).
 - `nodes_tombstone_idx` `(deleted_at) WHERE deleted_at IS NOT NULL` and `nodes_cascade_idx` `(account_id) WHERE cascade_pending` — small, for the purge and cascade loops.
+- `nodes_current_revision_idx` `(current_revision_id) WHERE current_revision_id IS NOT NULL` — backs the FK to `revisions`: deleting a revision looks for the node that points to it, and without the index each deleted row read the whole table. `upload_sessions_committed_revision_idx` does the same for `committed_revision_id`.
 
 **Listing 10,000 entries within 300 ms (AC-6).** The query reads `nodes` by the unique partial index for one `parent_id`, ordered by `name_key`, left-joins `revisions` by primary key for size, mtime, hash and media type, and returns a page (default 1,000) after a `name_key` cursor. It never touches `blocklist`, `jobs` or `derived`. CI runs it on the DS-02 fixture with the real API role (row-level security on) and fails the build on a plan other than index scan plus nested-loop primary-key lookups.
 

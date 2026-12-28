@@ -35,3 +35,21 @@ The time to delete a batch of revisions does not depend on how many files the se
 2. The cost on the write side is recorded: a batch of 500 new files before and after, and the size of the index.
 3. For `upload_sessions` the same is measured; it gets an index only if the numbers ask for one.
 4. The migration does not block writes for long on a live server with many files: how it was made is written down.
+
+## Result (2026-12-28, PostgreSQL of the test server on rig)
+Two partial indexes, one migration each: `nodes_current_revision_idx` and `upload_sessions_committed_revision_idx`.
+
+Time to delete 500 revisions, three runs each:
+
+| Files on the server | Before | After |
+|---|---|---|
+| 20,000 | 817 to 874 ms | 10 to 20 ms |
+| 200,000 | 8,068 to 10,132 ms | 12 to 31 ms |
+
+- **Write side.** 500 new files take 58 to 103 ms before and 62 to 83 ms after (200,000 files, five runs): no difference that can be
+  measured. The index on `nodes` takes 6.2 MB for 200,000 files, beside a table of 33 MB and 58 MB for all its indexes together.
+- **`upload_sessions`.** With the index on `nodes` in place, the same delete takes 76 to 97 ms with 1,000 committed sessions, 1,115 to
+  1,172 ms with 20,000, and 14 to 24 ms with an index (632 kB). A committed session stays for `upload_session_ttl` (24 h), so a large
+  import reaches such numbers: it gets an index too.
+- **Locks.** A plain `CREATE INDEX` in the migration's transaction, which blocks writes to the table while it builds: 0.1 s for 200,000
+  files. `CONCURRENTLY` cannot run in a transaction, and a failed one leaves an invalid index behind; not worth it at this size.
