@@ -1,8 +1,7 @@
 //! Linux backend: AT-SPI over the accessibility bus, the tree a screen reader reads.
 //!
-//! The AT-SPI client crates depend on zbus 5, whose `zbus_names` / `zvariant` split is flagged
-//! unmaintained by the advisory gate (RUSTSEC-2026-0370..0372), so the few calls needed are
-//! made directly on zbus 6. Role numbers, state bits and interface names are those of the
+//! The few calls needed are made directly on zbus, in the version Slint uses, so no AT-SPI client crate is
+//! needed. Role numbers, state bits and interface names are those of the
 //! AT-SPI D-Bus specification (`org.a11y.atspi.*`).
 //!
 //! Typing uses the registry's keyboard synthesis after `GrabFocus`, because the toolkit under
@@ -71,6 +70,7 @@ impl AtspiBackend {
             .map_err(unavailable)?;
         let address: String = bus.call("GetAddress", &()).await.map_err(unavailable)?;
         let bus = zbus::connection::Builder::address(address.as_str())
+            .map_err(unavailable)?
             .build()
             .await
             .map_err(unavailable)?;
@@ -102,9 +102,9 @@ async fn plain_proxy<'a>(
     interface: &'static str,
 ) -> zbus::Result<Proxy<'a>> {
     Builder::new(conn)
-        .destination(destination)
-        .path(path)
-        .interface(interface)
+        .destination(destination)?
+        .path(path)?
+        .interface(interface)?
         .cache_properties(CacheProperties::No)
         .build()
         .await
@@ -164,7 +164,7 @@ impl Backend for AtspiBackend {
 
     async fn children(&self, node: &AtspiNode) -> Result<Vec<AtspiNode>, DriverError> {
         let proxy = self.proxy(node, ACCESSIBLE).await?;
-        let refs: Vec<(String, zbus::OwnedObjectPath)> =
+        let refs: Vec<(String, zbus::zvariant::OwnedObjectPath)> =
             proxy.call("GetChildren", &()).await.map_err(call)?;
         Ok(refs
             .into_iter()
