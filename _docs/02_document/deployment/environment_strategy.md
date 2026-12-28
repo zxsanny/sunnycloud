@@ -18,6 +18,12 @@ Setting names use the prefix `SUNNYCLOUD_`; the key-to-variable rule is in `comm
 
 The project itself operates no production service. "Production" means the documented operator install; its quality is judged by AC-22 and AC-65.
 
+### Local Rust builds
+
+* Each worktree has its own `src/target` (11 GB after a first build). A shared cache of compiled libraries (`sccache`) was measured and
+  refused on 2026-12-28: no gain in wall time, 6 % less processor time
+  (`_docs/02_task_plans/rust-shared-build-cache/queue_item.md`).
+
 ## Configuration
 
 Plain configuration comes from environment variables (a `.env` file next to `compose.yml`); anything secret comes from files under `/run/secrets` through `<NAME>_FILE`. The server and worker bind a typed config at start and refuse to start on a missing required value, a malformed duration, an unknown `SUNNYCLOUD_*` key, a master key whose length is not 32 bytes, or a bound outside its documented range. No raw key reads in business code.

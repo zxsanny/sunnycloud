@@ -39,3 +39,38 @@ The `sccache` release binary in a user folder; no `sudo`.
 
 ## Constraints
 Local builds only: CI keeps `Swatinem/rust-cache`. Release builds do not use the cache.
+
+## Result (2026-12-28): not adopted
+
+`sccache` 0.23.0 (release file, checksum verified) on rig, `cargo build --locked --workspace --tests` with 8 jobs, through `rig-run.sh`
+with at most 8 cores, the cache on `/azaion` with a 20 GB limit. One build for each first build, three for each rebuild. The power guard changes the number of cores
+during a build, so processor time is the figure to compare; wall times swing by a factor of two or more.
+
+| Build | Wall | Processor time | Cache hits |
+|---|---:|---:|---:|
+| First build of a worktree, no cache | 265 s | 2,005 s | |
+| The same, filling an empty cache | 570 s | 2,608 s | 0 % |
+| First build of a second worktree, default settings | 414 s | 2,180 s | 85 % |
+| Filling, both worktree folders treated as one path (`SCCACHE_BASEDIRS`) | 573 s | 2,600 s | |
+| First build of a second worktree, with that setting | 267 s | 1,886 s | 99 % |
+| Only our own crates, all outside libraries compiled before | 210 s | 1,328 s | |
+
+| Rebuild after a change (three times each) | No cache | With cache (default settings) |
+|---|---:|---:|
+| In `03_transfer`, processor time | 28, 27, 27 s | 29, 28, 28 s |
+| In `src/contracts`, processor time | 82, 85, 85 s | 90, 86, 84 s |
+| In `03_transfer`, wall | 18, 13, 13 s | 11, 11, 10 s |
+| In `src/contracts`, wall | 61, 24, 25 s | 28, 59, 94 s |
+
+Why it is refused:
+- Two thirds of the work of a first build is our own crates (1,328 of 2,005 s). They are built incrementally, which `sccache` does not cache and
+  which the everyday rebuilds need. Without them at most 677 s could be saved.
+- Of those 677 s only 119 s were saved with 99 % hits (6 % of the build), and no wall time. The rest is probably what the cache cannot hold: 40
+  procedural macros and 82 programs (mostly build scripts) are compiled and run each time. This was not taken apart further.
+- Filling the cache costs 600 s of processor time more than a build without it, which about five new worktrees would have to earn back, each time
+  the compiler or many libraries change.
+- It adds a background server and a pinned tool.
+
+A worktree's `src/target` had 11 GB after the first build, and the cache does not make it smaller.
+Checks 1 to 3 are met by these numbers. Check 4 has nothing to test: no build setting changed. The three trial worktrees of the first round, the two of the second and both
+caches were removed. What can make our own crates cheaper is the next item, `rust-linker-and-cranelift-trial`.
