@@ -4,7 +4,9 @@ order: 560
 source: operator in chat, 2026-12-28 (build and test time of the Rust code)
 origin: operator
 depends_on: [rust-shared-build-cache]
-status: ready
+status: claimed
+loop: 50
+branch: dev
 blocked_on: 
 created: 2026-12-28
 scanned:
