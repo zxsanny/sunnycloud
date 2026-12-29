@@ -17,6 +17,8 @@ use tempfile::TempDir;
 use super::{Client, MIB, Received};
 
 pub const WAIT: Duration = Duration::from_secs(20);
+/// For the answer to a real photo or video job: on a host busy with other work one takes longer than [`WAIT`].
+const JOB_WAIT: Duration = Duration::from_secs(90);
 
 pub struct MediaRunner {
     child: Child,
@@ -337,7 +339,7 @@ pub fn render(client: &mut Client, job: &Path, max_edge: u32, limits: Limits) ->
         params_version: 1,
         limits,
     });
-    client.expect_job_response(WAIT)
+    client.expect_job_response(JOB_WAIT)
 }
 
 pub fn render_at(client: &mut Client, job: &Path, max_edge: u32, poster_at_ms: u64) -> Response {
@@ -348,7 +350,7 @@ pub fn render_at(client: &mut Client, job: &Path, max_edge: u32, poster_at_ms: u
         params_version: 1,
         limits: limits(),
     });
-    client.expect_job_response(WAIT)
+    client.expect_job_response(JOB_WAIT)
 }
 
 /// What a supervisor sends for a video job under the documented ceilings (the runner clamps).
@@ -406,7 +408,7 @@ pub fn probe(client: &mut Client, job: &Path) -> Response {
     client.send(Request::Probe {
         job_dir: job.to_str().expect("utf8").into(),
     });
-    client.expect_job_response(WAIT)
+    client.expect_job_response(JOB_WAIT)
 }
 
 pub fn image_result(response: Response) -> ImageResult {

@@ -113,7 +113,7 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 | HTTP server | axum + hyper-util + tokio | axum 0.8.9, hyper 1.12, tokio 1.54.1+ | MVE verified; hand-built accept loop for large HTTP/2 windows |
 | Database | PostgreSQL | 18 | Multiple writers; queue; change feed |
 | DB access | sqlx | 0.9 | Migrations, SKIP LOCKED |
-| Hashing | BLAKE3 | 1.8.7 | Throughput; tree mode |
+| Hashing | BLAKE3 | 1.8.9 | Throughput; tree mode |
 | Blob encryption | chacha20poly1305 + aead-stream | =0.11.0, =0.6.0 | XChaCha20-Poly1305 STREAM, 64 KiB chunks |
 | Identity | openidconnect, oauth2, jsonwebtoken | 4.1.0, 5.0.0 | Built-in OAuth/OIDC client |
 | Media | libvips (`vipsthumbnail`), ffmpeg + libx264 | libvips 8.18.7, libheif ≥ 1.23.2 | Subprocesses in sandbox |
