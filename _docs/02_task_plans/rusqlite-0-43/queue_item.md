@@ -15,7 +15,7 @@ scanned: 2026-12-29
 # rusqlite 0.43 in the desktop client and the phone backup
 
 ## Problem
-The desktop index and the phone backup's checkpoint store use `rusqlite` 0.41.1. 0.42 and 0.43 bring SQLite 3.54.1 and fix three use-after-free bugs. PR 9.
+The desktop index and the phone backup's checkpoint store use `rusqlite` 0.41.1. 0.42 and 0.43 fix several use-after-free bugs. The SQLite source inside stays the same, 3.54.1. PR 9.
 
 ## Outcome
 `rusqlite` 0.43.0 (2026-11-15) is on `dev`.
