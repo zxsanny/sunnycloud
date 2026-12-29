@@ -3,16 +3,18 @@
 ## Current Step
 flow: existing-code
 kind: product
-step: 9
-name: New Task
-status: not_started
+step: 10
+name: Implement
+status: in_progress
 sub_step:
   phase: 0
-  name: awaiting-invocation
+  name: setup-java-6
   detail: ""
 retry_count: 0
 tracker: jira
-loop: 57
+loop: 58
+plan_artifact: _docs/loops/loop58/plan58.md
+plan_confirmed: true
 waiting_on: needs N6, N7, N9, N13, N19, N20, N23, N28, N30, N32; a yes for hygiene entry 2 (checked 2026-12-29)
 branch: dev
 plan_step_index: 0
