@@ -109,7 +109,7 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 
 | Layer | Technology | Version | Rationale |
 |-------|-----------|---------|-----------|
-| Language (server, workers, desktop, core) | Rust | stable, MSRV set by rusqlite 0.43 (1.89) | Owner constraint; performance |
+| Language (server, workers, desktop, core) | Rust | stable, built with the pinned 1.100.1; MSRV set by `try_update` of the atomics (1.95) | Owner constraint; performance |
 | HTTP server | axum + hyper-util + tokio | axum 0.8.9, hyper 1.12, tokio 1.54.1+ | MVE verified; hand-built accept loop for large HTTP/2 windows |
 | Database | PostgreSQL | 18 | Multiple writers; queue; change feed |
 | DB access | sqlx | 0.9 | Migrations, SKIP LOCKED |

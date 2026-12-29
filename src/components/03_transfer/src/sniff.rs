@@ -150,8 +150,10 @@ fn iso_media(head: &[u8]) -> Option<&'static str> {
         let compatible = head.get(16..size.min(head.len())).unwrap_or_default();
         let has = |brands: &[&[u8; 4]]| {
             compatible
-                .chunks_exact(4)
-                .any(|brand| brands.iter().any(|known| brand == *known))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|brand| brands.contains(&brand))
         };
         if has(&AVIF_BRANDS) {
             Some(AVIF)

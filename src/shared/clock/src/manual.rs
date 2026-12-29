@@ -37,7 +37,7 @@ impl ManualClock {
         let by_nanos = u64::try_from(by.as_nanos()).unwrap_or(u64::MAX);
         // The closure always returns Some, so the update cannot fail.
         self.elapsed_nanos
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |elapsed| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |elapsed| {
                 Some(elapsed.saturating_add(by_nanos))
             })
             .unwrap_or_else(|unchanged| unchanged);

@@ -45,21 +45,26 @@ macro_rules! section {
 
 section!(
     /// Settings of `sunnycloud` (api and CLI).
-    ApiSettings, Reader::Api
+    ApiSettings,
+    Reader::Api
 );
 section!(
     /// Settings of `sunnycloud-worker`.
-    WorkerSettings, Reader::Worker
+    WorkerSettings,
+    Reader::Worker
 );
 section!(
     /// Settings of `decoder-runner`.
-    DecoderSettings, Reader::Decoder
+    DecoderSettings,
+    Reader::Decoder
 );
 section!(
     /// Settings of `office-runner`.
-    OfficeSettings, Reader::Office
+    OfficeSettings,
+    Reader::Office
 );
 section!(
     /// Settings of the desktop daemon and the mobile backup crate.
-    ClientSettings, Reader::Clients
+    ClientSettings,
+    Reader::Clients
 );

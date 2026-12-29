@@ -14,7 +14,7 @@ source: 2026-12-20, loop 10 (AZ-4722), batch 276
   (`grep '^error: could not compile'`) and the error files (`grep -- '-->'`): only the targets above may appear.
   Linux CI (and zxstation) still runs the canonical `rust-lint.sh`, without the allow.
 - `scripts/ci/install-tools.sh` refuses anything but Linux x86_64. For sqlx-cli run its cargo line by hand with the
-  pinned toolchain named (`cargo +1.97.1 install sqlx-cli --locked --version <SQLX_CLI_VERSION> --no-default-features
+  pinned toolchain named (`cargo +1.100.1 install sqlx-cli --locked --version <SQLX_CLI_VERSION> --no-default-features
   --features rustls,postgres --root src/target/ci-tools`): outside `src/` the Mac's default toolchain is older.
 - Tests that fail on the Mac whatever the change (seen 2026-12-20, batch 279): 11's `auth_before_body` (reads
   `/proc/self/status`); the server's `with_no_ca_loadable_*` tests in `doctor_findings`, `doctor_preflight` and

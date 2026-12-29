@@ -26,7 +26,9 @@ pub fn rollup(block_hashes: &[u8]) -> Result<[u8; 32], ExportError> {
         return Err(ExportError::InvalidLength);
     }
     let hashes = block_hashes
-        .chunks_exact(32)
+        .as_chunks::<32>()
+        .0
+        .iter()
         .map(|chunk| hash32(chunk).map(Hash32::from_bytes))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(*sync_core_proto::rollup(&hashes).as_bytes())

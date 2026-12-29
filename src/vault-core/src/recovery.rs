@@ -33,7 +33,7 @@ pub(crate) fn to_text(key: &Key) -> Zeroizing<String> {
     payload[KEY_LEN..].copy_from_slice(&check(key).bytes()[..CHECK_LEN]);
     let mut text = Zeroizing::new(String::with_capacity(SYMBOLS + SYMBOLS / GROUP - 1));
     let mut written = 0;
-    for block in payload.chunks_exact(BLOCK_BYTES) {
+    for block in payload.as_chunks::<BLOCK_BYTES>().0 {
         let bits = block
             .iter()
             .fold(0u64, |bits, byte| bits << 8 | u64::from(*byte));
@@ -77,8 +77,10 @@ pub(crate) fn from_text(text: &str) -> Result<Key, VaultError> {
     }
     let mut payload = Zeroizing::new([0u8; PAYLOAD_LEN]);
     for (bytes, block) in payload
-        .chunks_exact_mut(BLOCK_BYTES)
-        .zip(symbols.chunks_exact(BLOCK_SYMBOLS))
+        .as_chunks_mut::<BLOCK_BYTES>()
+        .0
+        .iter_mut()
+        .zip(symbols.as_chunks::<BLOCK_SYMBOLS>().0)
     {
         let bits = block
             .iter()

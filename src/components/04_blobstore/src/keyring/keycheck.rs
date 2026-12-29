@@ -32,7 +32,7 @@ impl KeyCheck {
             return None;
         }
         let mut check = KeyCheck::default();
-        for entry in body.chunks_exact(ENTRY_LEN) {
+        for entry in body.as_chunks::<ENTRY_LEN>().0 {
             let (id, sealed) = entry.split_at(ID_LEN);
             let id = i16::from_be_bytes(id.try_into().ok()?);
             if check.entries.insert(id, sealed.to_vec()).is_some() {

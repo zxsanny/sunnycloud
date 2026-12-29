@@ -64,7 +64,9 @@ fn unpack_hashes(bytes: &[u8]) -> Result<Vec<Hash32>, DbError> {
         return Err(DbError::Malformed("block hash list"));
     }
     Ok(bytes
-        .chunks_exact(HASH_LEN)
+        .as_chunks::<HASH_LEN>()
+        .0
+        .iter()
         .map(|chunk| {
             let mut hash = [0u8; HASH_LEN];
             hash.copy_from_slice(chunk);

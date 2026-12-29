@@ -51,12 +51,11 @@ pub fn fill(seed: u64, offset: u64, out: &mut [u8]) {
         pos = n;
         index += 1;
     }
-    let mut chunks = out[pos..].chunks_exact_mut(8);
-    for chunk in &mut chunks {
+    let (chunks, rest) = out[pos..].as_chunks_mut::<8>();
+    for chunk in chunks {
         chunk.copy_from_slice(&word(seed, index));
         index += 1;
     }
-    let rest = chunks.into_remainder();
     if !rest.is_empty() {
         let bytes = word(seed, index);
         let n = rest.len();
@@ -290,8 +289,10 @@ pub fn ds09(results: &Path) -> Ds09 {
         .expect("DS-09 is prepared (case prepare_ds_09 runs first)");
     let raw = std::fs::read(dir.join(format!("{DS09_NAME}.blocks"))).expect("DS-09 block hashes");
     let block_hashes: Vec<Hash32> = raw
-        .chunks_exact(32)
-        .map(|chunk| Hash32::from_bytes(chunk.try_into().expect("32-byte chunk")))
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .map(|chunk| Hash32::from_bytes(*chunk))
         .collect();
     let file_hash = rollup(&block_hashes);
     assert_eq!(

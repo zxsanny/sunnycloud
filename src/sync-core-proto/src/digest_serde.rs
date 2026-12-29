@@ -30,7 +30,7 @@ pub(crate) fn decode_hex(text: &str) -> Result<[u8; 32], BadDigest> {
         return Err(BadDigest::Length);
     }
     let mut out = [0u8; 32];
-    for (slot, pair) in out.iter_mut().zip(bytes.chunks_exact(2)) {
+    for (slot, pair) in out.iter_mut().zip(bytes.as_chunks::<2>().0) {
         match (nibble(pair[0]), nibble(pair[1])) {
             (Some(high), Some(low)) => *slot = (high << 4) | low,
             _ => return Err(BadDigest::NotHex),

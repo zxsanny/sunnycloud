@@ -103,7 +103,9 @@ pub fn encode_frame(kind: u8, flags: u8, stream: u32, payload: &[u8]) -> Vec<u8>
 pub fn settings(frame: &Frame) -> Vec<(u16, u32)> {
     frame
         .payload
-        .chunks_exact(6)
+        .as_chunks::<6>()
+        .0
+        .iter()
         .map(|entry| {
             (
                 u16::from_be_bytes([entry[0], entry[1]]),

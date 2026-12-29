@@ -74,7 +74,15 @@ macro_rules! log_event {
 
 #[macro_export]
 macro_rules! log_error {
-    ($($args:tt)+) => { $crate::log_event!($crate::__private::tracing::Level::ERROR, $($args)+) };
+    // The values are taken once, before the event: `tracing::event!` repeats them in a branch that never runs, and the
+    // coverage then counts the lines of every logged error as not run. An error is always logged, so nothing is lost.
+    ($msg:literal $(, $key:ident = $value:expr)* $(,)?) => {
+        match ($( $crate::field::$key($value), )*) {
+            ($( $key, )*) => $crate::__private::tracing::event!(
+                $crate::__private::tracing::Level::ERROR, $( $key = $key, )* $msg
+            ),
+        }
+    };
 }
 
 #[macro_export]

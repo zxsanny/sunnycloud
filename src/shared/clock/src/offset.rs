@@ -38,7 +38,7 @@ impl OffsetClock {
         let by_nanos = u64::try_from(by.as_nanos()).map_err(|_| ClockError::OffsetOverflow)?;
         let before = self
             .offset_nanos
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
                 current.checked_add(by_nanos)
             })
             .map_err(|_| ClockError::OffsetOverflow)?;

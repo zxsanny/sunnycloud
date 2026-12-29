@@ -116,7 +116,7 @@ Hash saved after hashing, so 10 forced kills re-hash at most 1% of 50,000 assets
 
 | Item | Value |
 |---|---|
-| NDK | r28.2 (28.2.13676358), clang wrappers at API 30, `minSdk 30`, `compileSdk`/`targetSdk` 35; rustc 1.97.1 (the repository pin) |
+| NDK | r28.2 (28.2.13676358), clang wrappers at API 30, `minSdk 30`, `compileSdk`/`targetSdk` 35; rustc 1.100.1 (the repository pin) |
 | ABIs built | `aarch64-linux-android` (arm64-v8a), `armv7-linux-androideabi` (armeabi-v7a), `x86_64-linux-android` (x86_64). Run on device: x86_64 only. arm64-v8a and armeabi-v7a were built and alignment-checked, not run |
 | 16 KB link setting | NDK r28 links the 64-bit targets (aarch64, x86_64) with 16 KB alignment by default (a build with no flag gave `0x4000`), but `armeabi-v7a` without the flag gives `0x1000`. So `-C link-arg=-Wl,-z,max-page-size=16384` is set for all three targets in `src/.cargo/config.toml` (AZ-3989). A control build with `max-page-size=4096` gives `0x1000` |
 | Alignment check | every `LOAD` segment of every packaged `.so`, ours and `libjnidispatch.so`, must be `>= 0x4000` (`llvm-readelf -lW`, `awk '$1=="LOAD"{print $NF}'`), plus `zipalign -c -P 16 -v 4 app.apk` (`extractNativeLibs=false`). The check passes the three built libraries and fails the 4 KB control |

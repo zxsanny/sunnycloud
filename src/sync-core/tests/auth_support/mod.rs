@@ -289,7 +289,7 @@ impl CredentialProvider for SpyCredentials {
         locked(&self.persisted).push((access.expose().clone(), refresh.expose().clone()));
         let failing = self
             .failures_left
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
                 left.checked_sub(1)
             })
             .is_ok();

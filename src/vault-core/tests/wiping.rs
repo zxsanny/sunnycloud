@@ -104,7 +104,7 @@ impl Memory {
     /// How many quarters of each key lie in memory.
     fn count<const N: usize>(&mut self, keys: [Masked; N]) -> [usize; N] {
         let mut first_bytes = [false; 256];
-        for part in keys.iter().flat_map(|key| key.chunks_exact(PART)) {
+        for part in keys.iter().flat_map(|key| key.as_chunks::<PART>().0) {
             first_bytes[usize::from(part[0] ^ MASK)] = true;
         }
         let own = self.buffer.as_ptr() as u64;
@@ -149,7 +149,7 @@ fn writable_regions() -> Vec<(u64, u64)> {
 }
 
 fn is_part(window: &[u8], key: &Masked) -> bool {
-    key.chunks_exact(PART).any(|part| {
+    key.as_chunks::<PART>().0.iter().any(|part| {
         part.iter()
             .zip(window)
             .all(|(masked, byte)| byte ^ MASK == *masked)

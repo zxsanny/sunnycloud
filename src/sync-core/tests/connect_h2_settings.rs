@@ -63,7 +63,7 @@ async fn serve(listener: TcpListener, acceptor: TlsAcceptor, seen: Arc<Mutex<See
         tls.read_exact(&mut payload).await.expect("payload");
         match kind {
             SETTINGS if flags & 1 == 0 => {
-                for pair in payload.chunks_exact(6) {
+                for pair in payload.as_chunks::<6>().0 {
                     let id = u16::from_be_bytes([pair[0], pair[1]]);
                     if id == INITIAL_WINDOW_SIZE {
                         let value = u32::from_be_bytes([pair[2], pair[3], pair[4], pair[5]]);

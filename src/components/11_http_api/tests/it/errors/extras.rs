@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use axum::response::IntoResponse;
-use contracts::{ChangeFeedError, ResyncReason, SignInError};
+use contracts::{ChangeFeedError, DownloadError, ResyncReason, SignInError};
 use http_body_util::BodyExt;
 use sc_error::{BusinessError, BusinessParams, DomainError, ErrorCode};
 use serde_json::Value;
@@ -11,7 +11,11 @@ use super::cases::CURRENT_REVISION;
 use super::probe::{ErrorProbe, fresh_id};
 
 async fn answer(error: DomainError) -> (axum::http::HeaderMap, Value) {
-    let response = ApiProblem::new(error, fresh_id()).into_response();
+    read(ApiProblem::new(error, fresh_id())).await
+}
+
+async fn read(problem: ApiProblem) -> (axum::http::HeaderMap, Value) {
+    let response = problem.into_response();
     let headers = response.headers().clone();
     let bytes = response
         .into_body()
@@ -186,4 +190,17 @@ async fn retry_after_of_a_sign_in_rate_limit_is_taken_from_the_port_error() {
     // Assert
     assert_eq!(response.status().as_u16(), 429);
     assert_eq!(response.headers()["retry-after"], "30");
+}
+
+#[tokio::test]
+async fn content_whose_devices_are_all_offline_says_so_beside_the_code_of_missing_content() {
+    // Act
+    let offline = ApiProblem::from_port(DownloadError::HoldersOffline, fresh_id());
+    let missing = ApiProblem::from_port(DownloadError::ContentUnavailable, fresh_id());
+    let ((_, offline), (_, missing)) = (read(offline).await, read(missing).await);
+
+    // Assert
+    assert_eq!(offline["code"], missing["code"]);
+    assert_eq!(offline["reason"], "holders_offline");
+    assert!(missing.get("reason").is_none(), "{missing}");
 }

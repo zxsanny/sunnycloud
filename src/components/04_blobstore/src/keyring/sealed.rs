@@ -189,7 +189,7 @@ fn decode(bytes: &[u8]) -> Option<OpenedRing> {
     let check_len = usize::try_from(u32::from_be_bytes(*check_len)).ok()?;
     let (check, extra) = body.split_at_checked(check_len)?;
     let mut keys = BTreeMap::new();
-    for entry in entries.chunks_exact(ENTRY_LEN) {
+    for entry in entries.as_chunks::<ENTRY_LEN>().0 {
         let (id, key) = entry.split_first_chunk::<ID_LEN>()?;
         let id = i16::from_be_bytes(*id);
         let secret = MasterSecret::from_slice(key).ok()?;

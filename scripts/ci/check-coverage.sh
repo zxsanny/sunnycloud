@@ -49,8 +49,10 @@ else
     echo "$tag OK: coverage of this part written to $COVERAGE_LCOV_OUT"
     exit 0
   fi
-  echo "$tag step 2/3: cargo llvm-cov report --json --summary-only"
-  cargo llvm-cov report --json --summary-only --output-path "$summary"
+  # Counted as in CI: for the same run the summary report of cargo-llvm-cov has about 5% more lines and another figure.
+  echo "$tag step 2/3: cargo llvm-cov report --lcov"
+  cargo llvm-cov report --lcov --output-path "$work/all.lcov"
+  python3 -I "$ci_dir/merge_lcov.py" "$summary" "$work/all.lcov"
 fi
 
 echo "$tag step 3/3: apply thresholds overall>=${min_overall}% critical>=${min_critical}%"

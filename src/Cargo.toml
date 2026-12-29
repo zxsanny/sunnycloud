@@ -48,7 +48,7 @@ members = [
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.95"
 license = "AGPL-3.0-only"
 publish = false
 
@@ -58,7 +58,6 @@ zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
 axum = "=0.8.9"
 hyper = "1.12"
 tokio = "1.54.1"
-h2 = "0.4.16"
 bytes = "1.11.1"
 rustls = { version = "0.23.45", default-features = false, features = ["std", "aws_lc_rs", "prefer-post-quantum", "tls12"] }
 # The signatures of Sign in with Apple, with the library rustls uses.
@@ -72,7 +71,6 @@ oauth2 = { version = "=5.0.0", default-features = false }
 uniffi = "=0.32.2"
 notify = "=8.2.1"
 ignore = "=0.4.35"
-tray-icon = "=0.26.1"
 slint = { version = "=1.18.1", default-features = false }
 rfd = "=0.17.2"
 rusqlite = "=0.43.0"

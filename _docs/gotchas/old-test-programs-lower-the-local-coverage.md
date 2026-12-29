@@ -22,3 +22,11 @@ COVERAGE_SUMMARY_JSON=$PWD/summary.json scripts/ci/check-coverage.sh
 ```
 
 It showed 98% and 92.6% where the gate had said 58% and 87% (two builds of component 11 in the folder).
+
+**The other half (2026-12-29).** The `*.profraw` files of earlier runs stay there too, because `check-coverage.sh` runs with
+`--no-report`, and count for the next report: a line that only an older run reached still shows as covered. And after a change of the
+Rust version the report stops with "raw profile version mismatch … no profile can be merged", although every test passed. A true
+local figure comes from an empty folder: `CARGO_LLVM_COV_TARGET_DIR=<new folder>` before the script. CI always starts empty.
+
+**Lines inside `log_warn!`, `log_info!` and `log_debug!` count as not run, also when they ran** (Rust 1.97 and 1.100; from 1.100 the
+message line too). `tracing::event!` repeats its arguments in a branch that never runs. `log_error!` binds them first and is counted.
