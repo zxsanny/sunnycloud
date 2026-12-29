@@ -5,7 +5,7 @@
 # An image with the vault (v1.2): --build-arg FEATURES=vault; the server and the web app get it together.
 # The image carries the web app bundle (src/web) at /usr/share/sunnycloud/web, the default `web_root` that `serve`
 # hands to the API's SPA fallback (AZ-3935): one artefact, always in lockstep with the API version.
-FROM rust:1.97.1-trixie@sha256:b1b3c9c0d921d7fa0a6d1f9ec7e4eab87f8c8ec97644c3d791450f131dec813f AS chef
+FROM rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f AS chef
 # Image builds use every CPU of the build host: the 12-job cap of src/.cargo/config.toml is for developer machines
 # (_docs/00_problem/restrictions.md).
 ENV CARGO_BUILD_JOBS=default
