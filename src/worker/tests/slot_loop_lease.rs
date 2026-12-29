@@ -41,6 +41,9 @@ async fn heartbeats_arrive_at_a_third_of_the_lease_while_the_job_runs_and_stop_w
     // Act
     let end = rig.run_one().await;
     let during = api.peer.requests();
+    // One that left before the job ended may still arrive.
+    tokio::time::sleep(PERIOD / 2).await;
+    api.peer.requests();
     tokio::time::sleep(PERIOD * 4).await;
     let after = api.peer.requests();
 

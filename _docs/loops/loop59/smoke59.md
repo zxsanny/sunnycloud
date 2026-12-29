@@ -12,6 +12,10 @@ The new compiler counts more lines of log calls as not run, which put `problem.r
 its values once, so its lines are counted, and the missing test of `holders_offline` was added. `check-coverage.sh` counts as CI does.
 The local coverage figures written in loops 54 to 56 (87.02%) included data of older runs; CI measured 87.67% for loop 57.
 
+The first CI run (52474064980) failed in one test of 5,005, `heartbeats_arrive_at_a_third_of_the_lease…`: a heartbeat that had left before
+the job ended was counted as one after it. With jobs that end at that moment the old test failed 5 of 1,200 times, the corrected one never.
+Not caused by the new Rust.
+
 ## For the operator
 
 Nothing here.
