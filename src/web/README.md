@@ -6,10 +6,10 @@ next to the `/api` proxy. Conventions: `_docs/02_document/components/16_web_app/
 
 ## Commands
 
-Bun 1.4.5 is the package manager and script runner (`packageManager`, `bunfig.toml` with `exact = true`; the lockfile is
+Bun 1.5.0 is the package manager and script runner (`packageManager`, `bunfig.toml` with `exact = true`; the lockfile is
 `bun.lock`). It also runs every tool; Node is not needed. The files of vite, vitest, eslint and svelte-check start with
 `#!/usr/bin/env node`; `[run] bun = true` in `bunfig.toml` makes Bun run them itself. Three things about vitest under
-Bun 1.4.5: the forks pool does not start (`child.channel.unref is not a function`), so the tests use threads; 18 threads
+Bun 1.5.0: the forks pool does not start (`child.channel.unref is not a function`), so the tests use threads; 18 threads
 in one process hang, so `scripts/test.sh` runs up to four processes of 4; and Bun's `Request` always reports
 `credentials: "include"`, so `tests/setup.ts` makes it keep the value it was given. Bun loads `.env` (no dotenv); see `.env.example`.
 

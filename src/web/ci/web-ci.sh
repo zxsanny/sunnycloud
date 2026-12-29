@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The web job (AZ-3935): the same steps on a laptop and in CI. Needs bun (1.4.5, scripts/ci/install-tools.sh bun),
+# The web job (AZ-3935): the same steps on a laptop and in CI. Needs bun (1.5.0, scripts/ci/install-tools.sh bun),
 # wasm-pack and the wasm-bindgen CLI (scripts/ci/install-tools.sh wasm-pack wasm-bindgen), the Rust toolchain of
 # src/rust-toolchain.toml with the wasm32-unknown-unknown target (cargo also builds 11's openapi_diff for the drift
 # check). No Node: `[run] bun = true` in bunfig.toml makes Bun run the tools whose files start with

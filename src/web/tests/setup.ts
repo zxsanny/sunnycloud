@@ -11,7 +11,7 @@ beforeEach(() => {
 // jsdom calls itself a browser of Apple; CodeMirror then takes a path for Safari that jsdom cannot walk.
 Object.defineProperty(navigator, 'vendor', { value: '', configurable: true });
 
-// Bun 1.4.5 answers `include` for the `credentials` of every Request, whatever it was made with. The tests check what
+// Bun 1.5.0 answers `include` for the `credentials` of every Request, whatever it was made with. The tests check what
 // the app asks for, so there a Request keeps the value it got.
 if (new Request('http://localhost/', { credentials: 'omit' }).credentials !== 'omit') {
   const Native = globalThis.Request;

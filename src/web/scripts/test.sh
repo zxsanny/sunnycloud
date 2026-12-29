@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The unit tests on Bun: `bun run test` runs all of them, `bun run test <file or vitest option>...` only what it names.
-# One vitest process holds at most 4 threads (18 in one process hang under Bun 1.4.5), so the whole suite is split over
+# One vitest process holds at most 4 threads (18 in one process hang under Bun 1.5.0), so the whole suite is split over
 # one process per 4 CPUs, at most 4: 16 threads, below the limit of 18 (_docs/00_problem/restrictions.md).
 set -euo pipefail
 

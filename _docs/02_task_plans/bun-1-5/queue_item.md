@@ -5,7 +5,9 @@ source: _docs/OPERATOR_TODO.md, D90
 origin: operator
 severity:
 depends_on: []
-status: ready
+status: claimed
+loop: 60
+branch: dev
 blocked_on:
 created: 2026-12-29
 scanned: 2026-12-29

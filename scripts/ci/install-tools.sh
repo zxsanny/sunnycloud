@@ -39,8 +39,8 @@ CARGO_NEXTEST_SHA256=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b
 GITLEAKS_VERSION=8.30.1
 GITLEAKS_SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 # bun: SHA-256 of bun-linux-x64.zip, equal to the entry in SHASUMS256.txt of the release.
-BUN_VERSION=1.4.5
-BUN_SHA256=94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb
+BUN_VERSION=1.5.0
+BUN_SHA256=a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
 # wasm-pack: the release publishes the digest in its asset list; it was also recomputed from the downloaded archive.
 WASM_PACK_VERSION=0.15.1
 WASM_PACK_SHA256=410101009739b9d01c7d5affaaad6e9c9a24b4cba6791a4805db8e89b9bf7af2

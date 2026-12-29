@@ -673,7 +673,7 @@ jobs:
             ~/.pub-cache
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
-  # AZ-3935: the web app (src/web). Bun 1.4.5 installs the packages and runs every tool
+  # AZ-3935: the web app (src/web). Bun 1.5.0 installs the packages and runs every tool
   # (vite, vitest, eslint, svelte-check, Playwright), without Node. Lint, typecheck, unit tests (they include a scan of a real production build for
   # inline scripts and foreign URLs, the CSP of the deployment), the production build, client drift (the OpenAPI
   # snapshot equals 11's document from `openapi_diff print`, and the committed client equals what the snapshot
