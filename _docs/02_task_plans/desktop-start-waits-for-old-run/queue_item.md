@@ -5,7 +5,7 @@ source: CI of Dependabot PR 19 (2026-12-28) and a repeat on rig (2026-12-29)
 origin: agent
 severity: low
 depends_on: []
-status: claimed
+status: done
 loop: 57
 branch: dev
 blocked_on:
