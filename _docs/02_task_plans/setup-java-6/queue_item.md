@@ -5,7 +5,7 @@ source: _docs/OPERATOR_TODO.md, D90
 origin: operator
 severity:
 depends_on: []
-status: claimed
+status: done
 loop: 58
 branch: dev
 blocked_on:

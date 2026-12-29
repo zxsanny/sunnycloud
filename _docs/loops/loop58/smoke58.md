@@ -1,9 +1,9 @@
 # Loop 58 smoke: actions/setup-java 6.3.0
 
-SMOKE: pending CI
+SMOKE: PASS (agent-verified)
 
 - [x] the action is pinned by commit (`scripts/ci/check-pinning.sh`)
-- [ ] CI on `dev`, the `mobile` jobs included, with Java 21 as before
+- [x] CI on `dev` (run 52466638951): green, the `mobile` jobs included, with Java 21 as before
 
 ## For the operator
 
