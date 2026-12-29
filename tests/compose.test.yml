@@ -116,7 +116,7 @@ x-decoder-image: &decoder-image
 
 services:
   db:
-    image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+    image: postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
     profiles: [core]
     # The history cap of AZ-4518 (as deploy/compose.yml): the replication functions refuse to make a login without it.
     command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=100", "-c", "max_slot_wal_keep_size=${DB_SLOT_HISTORY_CAP:-2GB}"]
@@ -259,7 +259,7 @@ services:
   # A named volume is root-owned and the services run as 10001 (api), 10002 (worker) 10003 (decoders) and 10004 (office): this step
   # gives the blob volume to the api and opens the socket and scratch volumes (sticky, world-writable) to the three.
   volumes-init:
-    image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+    image: postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
     profiles: [core]
     user: "0:0"
     restart: "no"

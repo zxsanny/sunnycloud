@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+        image: postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -75,7 +75,7 @@ jobs:
           - shard: features
     services:
       postgres:
-        image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+        image: postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -190,7 +190,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+        image: postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -235,7 +235,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+        image: postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -317,7 +317,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+        image: postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -355,7 +355,7 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+        image: postgres:18-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
         env:
           POSTGRES_PASSWORD: postgres
         ports:

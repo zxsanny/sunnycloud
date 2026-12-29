@@ -83,6 +83,16 @@ The stack is now reachable on rig's loopback only. The public name works after t
 - Data servers (AZ-4521): rig needs no step for them; `docker compose exec api sunnycloud admin data-servers` lists their status, and `admin key-gate-override --key-id <id> --yes` lets a key rotation go ahead without a data server that has not confirmed the key (`deployment_procedures.md` §Data servers). The outside check-in (D14) is optional: to turn it on, put the address in `secrets/check_in_url`, add it to the `secrets:` list and to `api`'s secrets, and set `SUNNYCLOUD_CHECK_IN_URL_FILE: /run/secrets/check_in_url` (a compose change; deploy as usual).
 - Never run `docker compose down -v` or `docker volume rm` on this project: the database (`DB_PATH`) and the blobs (`BLOB_PATH`) are the data. The master key (`shared/secrets/master_key`) must be backed up separately from the data, in two places (`environment_strategy.md`, master-key backup rule).
 
+## PostgreSQL 18.7 (loop 54, for the next release)
+
+- The live database runs 18.6 until the next deploy, which starts it on 18.7: the usual short restart, no dump and no migration. Checked
+  2026-12-29 on a throwaway copy: a folder written by 18.6 opens under 18.7 with the same rows, and every btree index passes `amcheck`.
+- No index has to be rebuilt. The release notes ask for it only after bugs in GIN, GiST and `bpchar` indexes or after
+  `REINDEX CONCURRENTLY`; the migrations have no such index and nothing in the repository runs that command.
+- The way back is the release before: 18.6 and 18.7 use the same file format. Not tried here.
+- A joined data server runs its copy on the same image. PostgreSQL advises to update the copies before the main database. The two
+  versions side by side were not tried here.
+
 ## Database folder (owner decision 2026-12-23)
 
 The database's files are `DB_PATH=/azaion-media/sunnycloud/db`, on the same disk as the blobs, no longer the Docker volume
