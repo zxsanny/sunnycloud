@@ -63,7 +63,7 @@ rustls = { version = "0.23.45", default-features = false, features = ["std", "aw
 # The signatures of Sign in with Apple, with the library rustls uses.
 aws-lc-rs = { version = "1.20", default-features = false, features = ["alloc", "aws-lc-sys"] }
 sqlx = "0.9"
-blake3 = "=1.8.7"
+blake3 = "=1.8.9"
 chacha20poly1305 = "=0.11.0"
 aead-stream = "=0.6.0"
 openidconnect = { version = "=4.1.0", default-features = false }
