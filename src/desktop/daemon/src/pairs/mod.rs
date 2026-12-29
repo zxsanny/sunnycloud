@@ -197,6 +197,18 @@ impl<F: PlatformFs + 'static, S: PairServer> Pairs<F, S> {
         }
     }
 
+    /// Waits for the passes a stop left in threads of their own, as the end of the daemon does.
+    #[cfg(test)]
+    pub(crate) async fn ended(&self) {
+        let links: Vec<_> = locked(&self.links).values().cloned().collect();
+        for link in links {
+            while link.start_run().is_none() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            drop(link.turn().await);
+        }
+    }
+
     pub fn is_running(&self, pair_id: i64) -> bool {
         locked(&self.running).contains_key(&pair_id)
     }

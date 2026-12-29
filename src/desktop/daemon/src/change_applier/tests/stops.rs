@@ -1,10 +1,14 @@
 //! A download that is wrong, and a daemon that is stopped in the middle, leave the old file or the new one.
 
+use std::sync::Mutex;
+use std::time::Duration;
+
 use sc_error::TransportKind;
 use sync_core::SyncError;
 
 use super::*;
 use crate::change_applier::pass::aside;
+use crate::change_applier::start;
 use crate::platform_fs::{PlatformFs, TEMP_PREFIX, TempFile};
 
 impl Device {
@@ -138,6 +142,33 @@ async fn a_stop_after_the_rename_is_noticed() {
     assert!(unfinished.expect("writes").is_empty());
     assert_eq!(a.apply().await.waiting, 0, "the row is still applied");
     a.fx.assert_synced("f");
+}
+
+#[tokio::test]
+async fn a_start_waits_for_a_download_that_gets_its_name_at_that_moment() {
+    // Arrange: the pair starts again while a run from before is between the entry and the name of a file.
+    let mut a = device();
+    a.fx.server.add_file(ROOT, "new", LARGE);
+    a.poll();
+    let setup = Arc::clone(&a.applier.setup);
+    let started = Arc::new(Mutex::new(None));
+    let starting = Arc::clone(&started);
+    a.fx.fs.before_rename(Some(Arc::new(move |_| {
+        let setup = Arc::clone(&setup);
+        let start = std::thread::spawn(move || start::recover(&setup).expect("recover"));
+        std::thread::sleep(Duration::from_millis(200));
+        *starting.lock().expect("start") = Some(start);
+    })));
+
+    // Act
+    let waiting = a.apply().await.waiting;
+    let start = started.lock().expect("start").take().expect("a rename");
+    let is_ready = start.join().expect("no panic");
+
+    // Assert
+    assert!(is_ready);
+    assert_eq!(waiting, 0);
+    a.fx.assert_synced("new");
 }
 
 #[tokio::test]

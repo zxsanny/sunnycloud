@@ -67,6 +67,7 @@ async fn synced() -> (Daemon<UnixFs>, String) {
     .await;
     run.abort();
     daemon.pairs.stop_all();
+    daemon.pairs.ended().await;
     (daemon, root)
 }
 

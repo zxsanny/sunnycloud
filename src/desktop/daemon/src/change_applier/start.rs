@@ -16,7 +16,11 @@ pub(super) fn recover<F: PlatformFs, S: PairServer>(
     }
     let pair = index.get_pair(pair_id)?.ok_or(Stop::NoPair)?;
     let root = fs.open_root(pair.local_root.as_ref())?;
-    settle_writes(setup, &root)?;
+    {
+        // A run from before a restart of the pair may be between the entry and the name of a file.
+        let _link = setup.link.lock();
+        settle_writes(setup, &root)?;
+    }
     let mut folders = vec![String::new()];
     while let Some(folder) = folders.pop() {
         let listing = fs.walk_folder(&root, &folder);
