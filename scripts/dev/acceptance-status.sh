@@ -34,7 +34,11 @@ probe() {
   [ "$code" = 200 ] || unhealthy=1
 }
 probe "api ops /readyz" "http://127.0.0.1:$ACC_OPS_PORT/readyz"
-probe "worker ops /readyz" "http://127.0.0.1:$ACC_WORKER_OPS_PORT/readyz"
+if [ "$ACC_NO_SANDBOX" = 1 ]; then
+  echo "worker ops /readyz         not asked: ACC_NO_SANDBOX=1 runs no decoder, so the worker is never ready"
+else
+  probe "worker ops /readyz" "http://127.0.0.1:$ACC_WORKER_OPS_PORT/readyz"
+fi
 probe "mock idp discovery" "$ACC_ISSUER/.well-known/openid-configuration"
 probe "web server" "$ACC_ORIGIN/__acceptance/health"
 probe "server-info via web server" "$ACC_ORIGIN/api/v1/server-info"

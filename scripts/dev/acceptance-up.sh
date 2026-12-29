@@ -2,6 +2,7 @@
 # Starts the isolated acceptance stack: a throwaway Postgres container (database `acceptance`), the mock IdP,
 # api, worker, two decoder lanes and a one-origin web server for the SPA and the API. Everything listens on
 # 127.0.0.1 only. Runbook: _docs/04_deploy/acceptance.md. Safe to run twice: running parts are left alone.
+# ACC_NO_SANDBOX=1 starts the api and the worker alone and without their sandbox, where the host refuses it (rig).
 # ACC_SKIP_BUILD=1 reuses the binaries and the web bundle built earlier.
 set -euo pipefail
 # shellcheck source=acceptance-lib.sh
@@ -11,6 +12,7 @@ set -euo pipefail
 MIN_FREE_GIB="${ACC_MIN_FREE_GIB:-10}"
 
 require_systemd_user
+[ "$ACC_NO_SANDBOX" = 1 ] || require_sandbox
 command -v docker > /dev/null || die "docker is not installed"
 [ -x "$BUN" ] || die "bun not found (set BUN=/path/to/bun)"
 for tool in "${MEDIA_TOOLS[@]}"; do
@@ -133,7 +135,11 @@ for name in "${PROCESSES[@]}"; do
   start_process "$name"
 done
 wait_http "api ops" "http://127.0.0.1:$ACC_OPS_PORT/readyz"
-wait_http "worker ops" "http://127.0.0.1:$ACC_WORKER_OPS_PORT/readyz"
+if [ "$ACC_NO_SANDBOX" = 1 ]; then
+  log "WITHOUT SANDBOX: api and worker only. The worker stays \"not ready\", because no decoder runs"
+else
+  wait_http "worker ops" "http://127.0.0.1:$ACC_WORKER_OPS_PORT/readyz"
+fi
 
 web_bind=127.0.0.1
 tls_env=()

@@ -7,7 +7,7 @@ stack (`mvp_runbook.md`).
 ## Run
 
 ```bash
-export PATH="$HOME/.bun/bin:$PATH"                          # Bun 1.4.5
+export PATH="$HOME/.bun/bin:$PATH"                          # Bun 1.5.0
 scripts/dev/acceptance-up.sh                                # build (own target), database, mock IdP, api, worker, 2 decoders, office, web server
 scripts/dev/acceptance-status.sh                            # units, container, five health URLs, listeners; exit 1 when anything is down
 scripts/dev/acceptance-curl-check.sh                        # sign-in proof without a browser: setup token, then an invite for bob, then the WebSocket upgrade
@@ -77,6 +77,25 @@ First-run setup page with the setup token, sign-in through the mock IdP, a folde
 ## Decoders under systemd are isolated like the container
 
 The worker refuses a decoder whose self-check fails (10 section 4). A plain user unit has the user's whole rights, so `start_process` in `mvp-lib.sh` starts the decoder units (MVP and acceptance) with `NoNewPrivileges=yes`, an empty `CapabilityBoundingSet`, `PrivateNetwork=yes` (the socket is a file path, so the worker still reaches it), `ReadOnlyPaths=/` with only the run directory and the scratch root writable, and `env -i` with the decoder's own keys. Without them the worker stays unready and `acceptance-up.sh` stops at "worker ops did not answer 200".
+
+## Without the sandbox, where the host refuses it (rig)
+
+Ubuntu's AppArmor refuses the namespaces that the units' sandbox needs, and every unit then ends with `226/NAMESPACE` and an empty
+log. `acceptance-up.sh` tries one sandboxed unit first and stops with that reason. `ACC_NO_SANDBOX=1` (owner, 2026-12-25 and 2026-12-29)
+starts the api and the worker without it:
+
+```bash
+export DOCKER_HOST=unix:///run/user/1000/docker.sock      # on rig: else the database lands on the live site's engine
+ACC_NO_SANDBOX=1 ACC_SKIP_BUILD=1 scripts/dev/acceptance-up.sh      # no release build on rig: use binaries built before
+```
+
+- **What is lost:** the api and the worker have the rights of the login user, so they can read the home folder and other projects. Use it
+  with your own test files only.
+- **What stays on:** no new privileges, the system call filter, the address families, no memory that is both writable and executable.
+- **What does not run:** the decoders and the Office process, which open files of other people. So there are no previews and no Office
+  editing, and the worker never becomes ready; `acceptance-status.sh` says so and does not count it.
+- It is refused together with `ACC_HOST`. It is written to `acceptance.env`, so `status`, `api-ctl` and `down` need no setting. The live
+  stack (`mvp-*.sh`) has no such setting.
 
 ## Edge cases and concurrency (also in the smoke test)
 

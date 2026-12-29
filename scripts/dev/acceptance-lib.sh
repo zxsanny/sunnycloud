@@ -51,6 +51,28 @@ if [ -z "${ACC_HOST:-}" ] && [ -f "$ACC_DATA/acceptance.env" ]; then
 fi
 ACC_HOST="${ACC_HOST:-localhost}"
 if [ "$ACC_HOST" = localhost ]; then ACC_SCHEME=http; else ACC_SCHEME=https; fi
+# ACC_NO_SANDBOX=1 (owner, 2026-12-25 and 2026-12-29): for a host whose AppArmor refuses the units' sandbox, such as rig.
+# Only the api and the worker run, on this machine only: the decoders and the Office process open files of other people
+# and never run without it, so there are no previews and no Office editing. Recorded like ACC_HOST.
+if [ -z "${ACC_NO_SANDBOX:-}" ] && [ -f "$ACC_DATA/acceptance.env" ]; then
+  ACC_NO_SANDBOX="$(sed -n 's/^ACC_NO_SANDBOX=//p' "$ACC_DATA/acceptance.env")"
+fi
+ACC_NO_SANDBOX="${ACC_NO_SANDBOX:-0}"
+case "$ACC_NO_SANDBOX" in
+  0) ;;
+  1)
+    [ "$ACC_HOST" = localhost ] || die "ACC_NO_SANDBOX=1 works on this machine only: unset ACC_HOST (now $ACC_HOST)"
+    PROCESSES=(api worker)
+    # What the kernel does without a namespace stays on.
+    service_isolation() {
+      isolation=(--property=NoNewPrivileges=yes --property=LockPersonality=yes --property=RestrictRealtime=yes
+        --property=RestrictSUIDSGID=yes --property=RestrictNamespaces=yes --property=MemoryDenyWriteExecute=yes
+        "--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK" --property=SystemCallArchitectures=native
+        --property=SystemCallFilter=@system-service --property=SystemCallFilter=~@debug --property=SystemCallErrorNumber=EPERM)
+    }
+    ;;
+  *) die "ACC_NO_SANDBOX must be 0 or 1, got $ACC_NO_SANDBOX" ;;
+esac
 ACC_ORIGIN="$ACC_SCHEME://$ACC_HOST:$ACC_WEB_PORT"
 ACC_ISSUER="http://127.0.0.1:$ACC_IDP_PORT"
 ACC_CLIENT_ID="sunnycloud-acceptance"
@@ -102,6 +124,7 @@ ENV
 write_acceptance_env() {
   cat > "$ACC_DATA/acceptance.env" <<ENV
 ACC_HOST=$ACC_HOST
+ACC_NO_SANDBOX=$ACC_NO_SANDBOX
 ACC_ORIGIN=$ACC_ORIGIN
 ACC_WEB_PORT=$ACC_WEB_PORT
 ACC_API_PORT=$ACC_API_PORT
@@ -115,6 +138,16 @@ ACC_CLI=$REPO_ROOT/scripts/dev/acceptance-cli.sh
 ACC_API_CTL=$REPO_ROOT/scripts/dev/acceptance-api-ctl.sh
 ACC_RESULTS=$ACC_RESULTS
 ENV
+}
+
+# Ends the script when this host refuses the sandbox: the units would restart for ever, with empty logs.
+require_sandbox() {
+  local -a properties
+  local code=0
+  mapfile -t properties < <(hardening_base)
+  systemd-run --user --quiet --wait --collect "${properties[@]}" /bin/true || code=$?
+  [ "$code" -ne 226 ] || die "this host refuses the sandbox of the units (226/NAMESPACE, AppArmor on Ubuntu). ACC_NO_SANDBOX=1 starts the api and the worker without it: no previews, no Office editing"
+  [ "$code" -eq 0 ] || die "a sandboxed test unit ended with exit code $code: journalctl --user -n 20"
 }
 
 # Starts a unit that is not one of the four binaries of mvp-lib: start_aux NAME WORKDIR [ENV=value ...] -- COMMAND...

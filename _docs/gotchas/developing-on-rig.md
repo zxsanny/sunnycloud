@@ -23,14 +23,9 @@ source: 2026-12-24, the owner moves development from zxstation to rig
 - **Full suite.** The owner allows full test runs with up to 24 threads (2026-12-25, standing, also with the weak UPS battery). **Always through `scripts/dev/rig-run.sh`** (it guards the UPS; without it a run cut the server's power that evening). The run of that day: `NEXTEST_TEST_THREADS=24`, pinned to 20 CPUs, in a
   `systemd-run --user --scope` whose `CPUQuota` a small loop raised from 800 % while `ups.load` stayed under 66. 16 minutes with
   the instrumented build, load 71 % at most. The database tests refuse a server that holds other databases: drop your own first.
-- **Acceptance stack: only without its sandbox (N29, the owner's word of 2026-12-25).** AppArmor refuses the units' sandbox
-  (`TemporaryFileSystem=`, `PrivatePIDs=`): every unit restarts with `226/NAMESPACE` and the logs stay empty. Until
-  `acceptance-up.sh` has a setting for it (`hygiene.md`, entry 5), run a scratch copy of the script that, right after it sources
-  `acceptance-lib.sh` (by its full path), sets `service_isolation() { isolation=(--property=NoNewPrivileges=yes); }` and
-  `PROCESSES=(api worker)`, and that does not wait for "worker ops" (never ready without decoders). Keep `ACC_HOST` unset, so
-  everything listens on 127.0.0.1. Also set `DOCKER_HOST` as above (else its database lands on the live site's engine),
-  `DECODER_INIT=/usr/libexec/docker/docker-init` and `ACC_SKIP_BUILD=1` with binaries built before. No previews that way: the
-  decoders refuse to run unisolated.
+- **Acceptance stack: only without its sandbox (N29, the owner's word of 2026-12-25 and 2026-12-29).** AppArmor refuses the units'
+  sandbox (`226/NAMESPACE`). Set `ACC_NO_SANDBOX=1`, `DOCKER_HOST` as above (else its database lands on the live site's engine) and
+  `ACC_SKIP_BUILD=1` with binaries built before: `_docs/04_deploy/acceptance.md`, "Without the sandbox". No previews, no Office editing.
 - **Disk.** The system disk is nearly full (13 GB free). Everything large goes to `/azaion`: `~/.cargo` and `~/.rustup` are
   links to `/azaion/caches`, `/develop` is a link to `/azaion/dev`.
 - **Not on rig:** Flutter and the Android SDK, the ssh aliases of the Mac and the Windows laptop, `secrets-dev/` (on zxstation).
