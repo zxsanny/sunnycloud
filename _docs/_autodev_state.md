@@ -3,18 +3,16 @@
 ## Current Step
 flow: existing-code
 kind: product
-step: 10
-name: Implement
-status: in_progress
+step: 9
+name: New Task
+status: not_started
 sub_step:
   phase: 0
-  name: postgres-18-7
+  name: awaiting-invocation
   detail: ""
 retry_count: 0
 tracker: jira
 loop: 54
-plan_artifact: _docs/loops/loop54/plan54.md
-plan_confirmed: true
 waiting_on: needs N6, N7, N9, N13, N19, N20, N23, N28, N30, N32; a yes for hygiene entry 2 (checked 2026-12-29)
 branch: dev
 plan_step_index: 0
