@@ -6,7 +6,7 @@ origin: agent
 severity: low
 depends_on: []
 status: blocked
-blocked_on: owner (entry 1 waits for the new power supply, entry 2 for a yes to a start without the sandbox)
+blocked_on: the new power supply of rig (entry 1), around mid-January 2027
 created: 2026-12-25
 scanned:
 ---
@@ -16,7 +16,3 @@ scanned:
    `Unable to connect character device modem: address resolution failed for ::1:<port>: Name or service not known` and the phone
    has no network. Batch 192 turned IPv6 off in that container (`tests/compose.test.yml`), so `::1` cannot be picked any more.
    Check: 20 starts in a row reach a test; then remove this entry. Heavy work: after rig's move to the new power supply.
-2. **The acceptance stack does not start on rig, and says so only after 60 s** (medium; loop 40). AppArmor refuses the units'
-   sandbox (`226/NAMESPACE`). `scripts/dev/acceptance-up.sh` should try one sandboxed unit first and stop with the reason, and
-   offer the way the owner allowed on 2026-12-25 (N29) as an explicit setting: api and worker without the sandbox, on
-   127.0.0.1 only, no decoders. Loop 43 did not do it: the session's permission check refused the change.
