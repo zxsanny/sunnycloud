@@ -5,8 +5,8 @@ source: _docs/OPERATOR_TODO.md, D90
 origin: operator
 severity:
 depends_on: []
-status: ready
-blocked_on:
+status: blocked
+blocked_on: an `axum` release that uses tokio-tungstenite 0.30 (checked 2026-12-29: the newest, 0.8.9, needs 0.29)
 created: 2026-12-29
 scanned: 2026-12-29
 ---
@@ -30,3 +30,8 @@ none
 
 ## Constraints
 No change to what goes over the wire. Before taking it, look at the publishing date of every package the lock file changes.
+
+## Checked 2026-12-29: not yet
+`axum` 0.8.9 (2026-04-14, the newest) requires `tokio-tungstenite ^0.29`, so 0.30 would stand beside 0.29 in the server program. What 0.30
+adds for a server, refusing clients with a malformed `Sec-WebSocket-Key`, would not reach the connections that `axum` accepts. The three
+failed jobs of PR 10 name other tests (`config::the_section_takes_the_table_defaults`, `pipeline_gc_retention`), not WebSockets.
