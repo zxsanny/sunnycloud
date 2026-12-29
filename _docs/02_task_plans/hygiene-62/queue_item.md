@@ -5,7 +5,7 @@ source: hygiene.md entry 2 (loop 40); the owner's yes in chat, 2026-12-29 ("Yes,
 origin: operator
 severity: medium
 depends_on: []
-status: claimed
+status: done
 loop: 62
 branch: dev
 blocked_on:
