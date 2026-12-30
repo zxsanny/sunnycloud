@@ -21,7 +21,7 @@ test-support = []
 uniffi = ["dep:uniffi", "sync-core-proto/uniffi", "dep:jni"]
 
 [dependencies]
-uniffi = { version = "=0.32.2", default-features = false, optional = true }
+uniffi = { version = "=0.33.0", default-features = false, optional = true }
 sc_clock = { path = "../shared/clock" }
 sc_config = { path = "../shared/config" }
 sc_error = { path = "../shared/error", default-features = false, features = ["client"] }
